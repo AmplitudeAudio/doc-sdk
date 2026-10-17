@@ -127,11 +127,19 @@ Computes early reflections based on room geometry.
 
 ### ReverbNode
 
-Applies late reverberation based on room materials and dimensions.
+Applies late reverberation based on room materials and dimensions, through a pluggable reverb algorithm. The room's surface areas and volume set the algorithm's normalized room-size parameter, and its wall materials' absorption coefficients, averaged, set the absorption parameter.
 
 ```json
 { "id": 12, "name": "Reverb", "consume": [1] }
 ```
+
+The node name selects the algorithm: `Reverb` uses `Freeverb`; `Freeverb`, `Dattorro`, and `RoomReverb` select that algorithm explicitly.
+
+```json
+{ "id": 12, "name": "Dattorro", "consume": [1] }
+```
+
+See the [Custom Reverb Tutorial](../tutorials/custom-reverb.md) to register your own.
 
 ## Occlusion / Obstruction
 

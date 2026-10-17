@@ -19,3 +19,4 @@ This section contains step-by-step tutorials to help you extend Amplitude Audio 
 - **[Custom Fader](custom-fader.md)** - Design a custom fade transition curve
 - **[Custom Pipeline Node](custom-pipeline-node.md)** - Add a custom node to the Amplimix pipeline
 - **[Custom Resampler](custom-resampler.md)** - Implement a custom sample-rate converter
+- **[Custom Reverb](custom-reverb.md)** - Implement a custom reverb algorithm

@@ -33,7 +33,6 @@ The name of the effect to apply to the sound object. That name should have been 
 - Delay
 - Equalizer
 - Flanger
-- Freeverb
 - LoFi
 - PitchShift
 - Robotize

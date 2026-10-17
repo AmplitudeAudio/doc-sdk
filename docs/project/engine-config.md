@@ -61,6 +61,23 @@ The `format` property specifies the audio format in which Amplitude will send th
 !!! info
     Amplitude internally process audio data as 32-bit floating-point numbers. The `format` setting is used only when sending audio data to the driver. If the audio device is consuming a format different from the one set here, the role is to the driver to deal with the final format conversion. Most of the time, using `Default` is the best thing to do.
 
+### channels
+
+`enum` `default: Stereo`
+
+The `channels` property sets the output channel layout. It can take as value the name of the layout or its ID:
+
+| ID  | Name         | Description                                                                 |
+| --- | ------------ | ---------------------------------------------------------------------------- |
+| 0   | Default      | Uses the largest of Mono, Stereo, Quad, 5.1 and 7.1 that fits the device's native layout. |
+| 1   | Mono         | Single channel.                                                            |
+| 2   | Stereo       | Left and right channels.                                                  |
+| 4   | Quad         | Front left/right and back left/right.                                     |
+| 6   | Surround_5_1 | Front left/right/center, LFE, and back/side left/right.                   |
+| 8   | Surround_7_1 | 5.1 plus side left/right.                                                  |
+
+A layout the audio device cannot open is refused and the engine falls back to `Stereo`, with the reason logged. [`Engine::GetOutputLayout()`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_engine.md#public-functions) reports the layout actually in use. See the [Surround Output Setup](../integration/surround-output-setup.md) guide to render to this layout correctly.
+
 ## mixer
 
 `object` `required`
@@ -238,7 +255,8 @@ The following example describes an engine configuration file:
   "output": {
     "frequency": 44100,
     "buffer_size": 4096,
-    "format": "Float32"
+    "format": "Float32",
+    "channels": "Stereo"
   },
   "mixer": {
     "panning_mode": "BinauralHighQuality",

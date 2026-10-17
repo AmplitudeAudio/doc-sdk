@@ -59,7 +59,7 @@ graph LR
     C --> D[AmbisonicMixerNode]
     D --> E{Output Target}
     E -->|Headphones| F[AmbisonicBinauralDecoderNode]
-    E -->|Speakers| G[AmbisonicDecoderNode]
+    E -->|Speakers| G[AmbisonicSpeakerDecoderNode]
     F --> H[Stereo Output]
     G --> I[Multi-channel Output]
 ```
@@ -103,7 +103,7 @@ This produces a spatially accurate headphone experience.
 
 #### Speaker Decoding
 
-For speaker arrays, the `AmbisonicDecoderNode` uses a speaker-specific decoding matrix derived from the speaker positions. Amplitude includes presets for the standard layouts exposed by `ePlaybackOutputChannels` (mono, stereo, quad, 5.1, 7.1).
+For speaker arrays, the `AmbisonicSpeakerDecoderNode` decodes with an AllRAD matrix (ITU-R BS.2127 style): the sound field is first decoded onto a dense virtual array (a 1202-point Lebedev grid), then each of those directions is panned to the real speaker layout with the same constant-power law [`SpeakerPanningNode`](../reference/pipeline-nodes.md#speakerpanningnode) uses, extended to cover the whole sphere with imaginary poles above and below the speaker plane. The result is split into two frequency bands by the ambisonic shelf filter, with the high band energy-matched to max-rE above the crossover, so a speaker array doesn't get an uneven loudness spread around the listener. A decoder is built once per output layout and Ambisonic order and shared by every voice.
 
 ## Energy Compensation
 
@@ -129,6 +129,7 @@ Ambisonics is particularly well-suited to game audio because:
 
 ## Next Steps
 
-- Follow the [Ambisonic Setup Guide](../integration/ambisonic-setup.md) to configure your project.
+- Follow the [Ambisonic Setup Guide](../integration/ambisonic-setup.md) to configure your project for headphone output.
+- Follow the [Surround Output Setup Guide](../integration/surround-output-setup.md) to render to speaker layouts instead.
 - Review the [Pipeline Reference](../project/pipeline.md) for node configuration.
 - Learn about [HRTF and Binaural Audio](hrtf-binaural.md).
