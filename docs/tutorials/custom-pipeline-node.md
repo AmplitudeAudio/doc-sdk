@@ -212,7 +212,7 @@ Create a pipeline asset JSON file that includes your custom node and configures 
     { "id": 1, "name": "Input", "consume": [] },
     { "id": 2, "name": "Attenuation", "consume": [1] },
     { "id": 3, "name": "GainLFO", "consume": [2], "parameters": [5.0, 0.1] },
-    { "id": 4, "name": "StereoPanning", "consume": [3] },
+    { "id": 4, "name": "SpeakerPanning", "consume": [3] },
     { "id": 5, "name": "Output", "consume": [4] }
   ]
 }
@@ -269,6 +269,44 @@ void Reset() override
     _phase = 0.0f;
 }
 ```
+
+## Channel Policies and Surround Output
+
+Since the pipeline can now render to layouts beyond stereo (quad, 5.1, 7.1), every node declares how it wants to receive its provider's channels. The `Node` factory class exposes this through `GetChannelPolicy()`:
+
+```cpp
+[[nodiscard]] eNodeChannelPolicy GetChannelPolicy() const override
+{
+    return eNodeChannelPolicy_PerChannel;
+}
+```
+
+| Policy | Behavior |
+|--------|----------|
+| `eNodeChannelPolicy_Mono` (default) | While no `Custom` node runs upstream, the node receives the ITU mono fold-down of its provider's channels; after a `Custom` node it receives its provider's channels unchanged. This matches how every node worked before channel policies existed, so an un-migrated node keeps behaving the same way. |
+| `eNodeChannelPolicy_PerChannel` | The node processes every channel of its provider and outputs as many. Use this for a node whose processing is the same on each channel (filters, gain, the gain LFO above). |
+| `eNodeChannelPolicy_Custom` | The node handles layouts itself and reports its own output channel count. Use this for nodes that change the channel count or layout, like panners and mixers. |
+
+A `NodeInstance` can read the layout the pipeline renders to — stereo until the pipeline sets it — via `GetPipelineOutputLayout()`; the pipeline calls `SetPipelineOutputLayout()` before each `Configure()`:
+
+```cpp
+void Configure(AmUInt64 frameCount, AmUInt16 channelCount) override
+{
+    const ChannelLayout& output = GetPipelineOutputLayout();
+    // Size per-channel state from output.GetChannelCount(), etc.
+}
+```
+
+`ProcessorNodeInstance` adds two more hooks for nodes that sit between a mono-only algorithm and a multichannel provider:
+
+- `EnableFoldDown(frameCount, sourceChannelCount)` makes `Consume()` hand `Process()` the ITU mono fold-down of the provider's channels, allocating the fold-down buffer; it returns `false` when no named layout has `sourceChannelCount` channels. Call it once at configure time.
+- `DisableFoldDown()` makes `Consume()` hand `Process()` the provider's buffer unchanged (the default).
+
+Both `ProcessorNodeInstance` and `OutputNodeInstance` expose `GetProvider()`, returning the `AmObjectID` of the node they consume from — useful when a node needs to inspect its upstream node directly rather than only its output buffer.
+
+Finally, `PipelineInstance::Configure()` now returns `bool`. It returns `false` — and the pipeline renders silence until a later configuration succeeds — when the graph cannot render the requested dimensions: an output that is not a named layout, a mixer whose providers disagree on channel count, a fold-down of a channel count without a named layout, or a last node that does not produce the requested output channel count. The reason is logged.
+
+The `GainLFONode` from this tutorial does not need any of this: it never overrides `GetChannelPolicy()`, so it keeps the default `Mono` policy and works unchanged on every output layout.
 
 ## Parameters
 

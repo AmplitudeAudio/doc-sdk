@@ -17,6 +17,18 @@ Apart from the common properties of [sound object](./sound-object.md) assets, a 
 
 The `near_field_gain` property defines an additional linear gain (in the `[0.0, 1.0]` range) applied by the [`NearFieldEffect`](../reference/pipeline-nodes.md) pipeline node when the sound source is closer than 1 meter to the listener. The value should match the schema of a [RtpcCompatibleValue] object.
 
+## spread
+
+`RtpcCompatibleValue` `optional`
+
+For sounds with more than one channel, `spread` sets the width of the sound's image in degrees (`0` - `360`). Amplitude keeps a multichannel sound's channels distinct until the pipeline maps them to the output: each channel is placed as its own virtual emitter spread around the sound's direction, and this property controls how wide that spread is.
+
+- `0` collapses every channel to the sound's direction, i.e. a mono point source.
+- Omitting the property uses the native width of the asset's channel layout (60° for stereo, 220° for 5.1).
+- Ignored for mono assets, which have no image to spread.
+
+Use [`attenuation.spread_curve`](./attenuation-model.md#spread_curve) to shrink the spread as the listener gets farther away.
+
 ## stream
 
 `bool` `default: false`
@@ -73,6 +85,10 @@ This value points to the source file of the sound. The file may be of any format
   "near_field_gain": {
     "kind": "Static",
     "value": 0.0
+  },
+  "spread": {
+    "kind": "Static",
+    "value": 60.0
   },
   "stream": true,
   "loop": {

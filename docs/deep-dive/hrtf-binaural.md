@@ -87,7 +87,7 @@ Amplitude offers two paths to binaural output:
 
 ### Direct HRTF Panning
 
-Each mono source is panned individually using HRTF convolution. This is used by the `StereoPanning` node in HRTF mode.
+Each mono source is panned individually using HRTF convolution. This is used by the `SpeakerPanning` node in HRTF mode.
 
 - **Pros**: Lowest latency, precise per-source control.
 - **Cons**: CPU cost scales with source count; blending can sound less natural.

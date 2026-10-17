@@ -86,6 +86,12 @@ Toggles the air-absorption processor for this attenuation model. When `false`, t
 
 A 3-element array of attenuation coefficients (low, mid, high frequency bands) expressed in dB per meter. Positive values attenuate the band as distance grows. Reasonable real-world starting values are roughly `[0.0, 0.05, 0.50]` dB/m for outdoor air at 20°C and 50% relative humidity.
 
+## spread_curve
+
+`CurveDefinition` `optional`
+
+A factor in `[0, 1]` applied to a multichannel sound's [`spread`](./sound.md#spread) as a function of distance from the listener. The X-axis of the curve is the distance to the listener; the Y-axis is the multiplier applied to the sound's configured spread. Omitting this property keeps the factor at `1` (the sound's spread does not shrink with distance). A curve that fades towards `0` at `max_distance` collapses a wide source to a point as it gets farther away, which avoids an unnaturally wide image at long range.
+
 ## Example
 
 An example of a simple attenuation model with a box shape may be:

@@ -30,13 +30,13 @@ Amplitude's default pipeline already includes Ambisonic processing. For a custom
     { "id": 1, "name": "Input", "consume": [] },
     { "id": 2, "name": "Attenuation", "consume": [1] },
     { "id": 3, "name": "Occlusion", "consume": [2] },
-    { "id": 4, "name": "StereoPanning", "consume": [2] },
+    { "id": 4, "name": "SpeakerPanning", "consume": [2] },
     { "id": 5, "name": "AmbisonicPanning", "consume": [3] },
     { "id": 6, "name": "NearFieldEffect", "consume": [3] },
     { "id": 7, "name": "AmbisonicRotator", "consume": [5] },
     { "id": 8, "name": "AmbisonicMixer", "consume": [7] },
     { "id": 9, "name": "AmbisonicBinauralDecoder", "consume": [8] },
-    { "id": 10, "name": "StereoMixer", "consume": [4, 6, 9] },
+    { "id": 10, "name": "Mixer", "consume": [4, 6, 9] },
     { "id": 11, "name": "Output", "consume": [10] }
   ]
 }
@@ -93,7 +93,7 @@ Ensure your engine config supports the required channel counts. For third-order 
 ```
 
 !!! note "Speaker output"
-    For speaker arrays instead of headphones, set `panning_mode` to `Stereo` and use the `StereoPanning` and `StereoMixer` nodes in your pipeline instead of the Ambisonic binaural chain.
+    For speaker arrays instead of headphones, set `panning_mode` to `Stereo` and use the `SpeakerPanning` and `Mixer` nodes in your pipeline instead of the Ambisonic binaural chain.
 
 ## Step 4: Update Listeners in Your Game Loop
 

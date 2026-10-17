@@ -14,11 +14,11 @@ A pipeline is a directed acyclic graph (DAG) of processing nodes. Audio data ent
 flowchart LR
     Input --> Attenuation
     Attenuation --> Occlusion
-    Occlusion --> StereoPanning
+    Occlusion --> SpeakerPanning
     Occlusion --> NearFieldEffect
-    StereoPanning --> StereoMixer
-    NearFieldEffect --> StereoMixer
-    StereoMixer --> Output
+    SpeakerPanning --> Mixer
+    NearFieldEffect --> Mixer
+    Mixer --> Output
 ```
 
 Each sound source in your game gets its own pipeline instance, allowing per-sound processing with unique spatial properties.
@@ -60,7 +60,7 @@ Mixer nodes combine multiple audio streams into one.
 
 | Node | Description |
 |------|-------------|
-| `StereoMixer` | Mixes multiple inputs to stereo output |
+| `Mixer` | Mixes multiple inputs to the pipeline's output channel layout |
 | `AmbisonicMixer` | Mixes multiple inputs to Ambisonic format |
 
 ### Spatial Processing Nodes
@@ -70,7 +70,7 @@ These nodes handle 3D audio positioning and spatialization.
 | Node | Description |
 |------|-------------|
 | `Attenuation` | Applies distance-based volume attenuation |
-| `StereoPanning` | Pans audio in stereo based on source position (uses HRTF when enabled) |
+| `SpeakerPanning` | Pans audio to the output's speaker layout based on source position (uses HRTF when enabled) |
 | `AmbisonicPanning` | Encodes audio into Ambisonic format based on source direction |
 | `AmbisonicRotator` | Rotates Ambisonic audio to match listener orientation |
 | `AmbisonicBinauralDecoder` | Decodes Ambisonic audio to binaural stereo for headphone playback |
@@ -120,14 +120,14 @@ Producer nodes generate or receive audio data and don't consume input from other
 
 Consumer nodes receive input from exactly one other node and produce output.
 
-- All processing nodes (`Attenuation`, `StereoPanning`, `Reverb`, etc.)
+- All processing nodes (`Attenuation`, `SpeakerPanning`, `Reverb`, etc.)
 - `Output` — The terminal consumer node
 
 ### Mixer Nodes
 
 Mixer nodes can receive input from multiple nodes and combine them.
 
-- `StereoMixer`
+- `Mixer`
 - `AmbisonicMixer`
 
 ## Pipeline Rules
@@ -155,9 +155,9 @@ A basic stereo pipeline suitable for games that don't need Ambisonic processing:
     { "id": 1, "name": "Input", "consume": [] },
     { "id": 2, "name": "Attenuation", "consume": [1] },
     { "id": 3, "name": "Occlusion", "consume": [2] },
-    { "id": 4, "name": "StereoPanning", "consume": [3] },
+    { "id": 4, "name": "SpeakerPanning", "consume": [3] },
     { "id": 6, "name": "NearFieldEffect", "consume": [3] },
-    { "id": 8, "name": "StereoMixer", "consume": [4, 6] },
+    { "id": 8, "name": "Mixer", "consume": [4, 6] },
     { "id": 9, "name": "Output", "consume": [8] }
   ]
 }
@@ -184,11 +184,11 @@ A comprehensive pipeline with all spatial and environmental processing:
     { "id": 1, "name": "Input", "consume": [] },
     { "id": 2, "name": "Attenuation", "consume": [1] },
     { "id": 3, "name": "Occlusion", "consume": [2] },
-    { "id": 4, "name": "StereoPanning", "consume": [17] },
+    { "id": 4, "name": "SpeakerPanning", "consume": [17] },
     { "id": 5, "name": "AmbisonicPanning", "consume": [3] },
     { "id": 6, "name": "NearFieldEffect", "consume": [3] },
     { "id": 7, "name": "AmbisonicMixer", "consume": [18] },
-    { "id": 8, "name": "StereoMixer", "consume": [4, 6, 10, 12, 14] },
+    { "id": 8, "name": "Mixer", "consume": [4, 6, 10, 12, 14] },
     { "id": 10, "name": "AmbisonicBinauralDecoder", "consume": [7] },
     { "id": 11, "name": "Reflections", "consume": [1] },
     { "id": 12, "name": "AmbisonicBinauralDecoder", "consume": [11] },
@@ -196,7 +196,7 @@ A comprehensive pipeline with all spatial and environmental processing:
     { "id": 14, "name": "Reverb", "consume": [1] },
     { "id": 15, "name": "Obstruction", "consume": [3] },
     { "id": 16, "name": "EnvironmentEffect", "consume": [3] },
-    { "id": 17, "name": "StereoMixer", "consume": [15, 16] },
+    { "id": 17, "name": "Mixer", "consume": [15, 16] },
     { "id": 18, "name": "AmbisonicRotator", "consume": [5] },
     { "id": 9, "name": "Output", "consume": [13] }
   ]

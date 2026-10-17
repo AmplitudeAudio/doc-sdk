@@ -89,7 +89,7 @@ The `panning_mode` attribute defines how Amplitude will render spatial sounds to
 | --- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0   | Stereo                | 2D stereo (left/right) panning. Spatialized sounds will be panned based on their horizontal (the XY plane) position in listener space.                                                                          |
 | 1   | BinauralLowQuality    | HRTF based panning using first-order Ambisonics, over a virtual array of 8 loudspeakers arranged in a cube configuration around the listener.                                                                   |
-| 2   | BinauralMediumQuality | HRTF based panning using second-order Ambisonics, over a virtual array of 12 loudspeakers arranged in a dodecahedral configuration (using faces of the dodecahedron).                                           |
+| 2   | BinauralMediumQuality | HRTF based panning using second-order Ambisonics, over a virtual array of 20 loudspeakers arranged on the vertices of a dodecahedron, instead of a horizontal 12-speaker ring, so it keeps elevation.            |
 | 3   | BinauralHighQuality   | HRTF based panning using third-order Ambisonics, over a virtual array of 26 loudspeakers arranged in a [Lebedev grid](https://people.sc.fsu.edu/~jburkardt/m_src/sphere_lebedev_rule/sphere_lebedev_rule.html). |
 
 ### pipeline
@@ -97,6 +97,12 @@ The `panning_mode` attribute defines how Amplitude will render spatial sounds to
 `string` `required`
 
 The property is used to set the name of the pipeline asset Amplimix will use. You should give the name of the binary pipeline asset (`.ampipeline`), with its extension. Amplitude will look up the asset in the appropriate directory.
+
+### resampler
+
+`string` `optional`
+
+The name of the resampler Amplimix uses for runtime sample rate conversion. Built-in names, from cheapest to best: `linear`, `cubic`, `sinc`, `sinc_best`. `default` is an alias for `sinc_best`. If omitted, or if the given name is not registered, the default resampler (`sinc_best`) is used instead. See the [Custom Resampler Tutorial](../tutorials/custom-resampler.md) to register your own.
 
 ## hrtf
 
@@ -112,14 +118,14 @@ The path to the AMIR (Amplitude Impulse Response) asset file containing the HRIR
 
 ### hrir_sampling
 
-`enum` `default: NearestNeighbor`
+`enum` `default: Bilinear`
 
 Defines how the engine samples the HRIR sphere when binauralizing Ambisonics output. The possible values of this enumeration are:
 
 | ID  | Name            | Description                                                                                                                                              |
 | --- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0   | Bilinear        | Provides the most accurate binauralization. HRIR data are smoothly interpolated between sphere sample points.                                            |
-| 1   | NearestNeighbor | Provides the fastest binauralization. The closest sphere point to the current direction is always picked, with no interpolation. This is the default.    |
+| 0   | Bilinear        | Provides the most accurate binauralization. HRIR data are smoothly interpolated between sphere sample points. This is the default.                       |
+| 1   | NearestNeighbor | Provides a more efficient binauralization. The closest sphere point to the current direction is always picked, with no interpolation.                    |
 
 ## game
 
@@ -230,11 +236,12 @@ The following example describes an engine configuration file:
     "panning_mode": "BinauralHighQuality",
     "active_channels": 50,
     "virtual_channels": 100,
-    "pipeline": "default.ampipeline"
+    "pipeline": "default.ampipeline",
+    "resampler": "sinc_best"
   },
   "hrtf": {
     "amir_file": "default.amir",
-    "hrir_sampling": "NearestNeighbor"
+    "hrir_sampling": "Bilinear"
   },
   "game": {
     "listener_fetch_mode": "Nearest",

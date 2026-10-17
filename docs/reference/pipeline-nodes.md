@@ -49,13 +49,15 @@ Applies distance-based gain attenuation using the sound's assigned attenuation m
 { "id": 2, "name": "Attenuation", "consume": [1] }
 ```
 
-### StereoPanningNode
+### SpeakerPanningNode
 
-Pans mono sources to stereo left/right based on azimuth angle.
+Pans a source to the pipeline's output speaker layout (stereo, quad, 5.1 or 7.1) using constant-power panning, placing each of the source's channels as a virtual emitter around its direction.
 
 ```json
-{ "id": 3, "name": "StereoPanning", "consume": [2] }
+{ "id": 3, "name": "SpeakerPanning", "consume": [2] }
 ```
+
+Panning is constant-power: a centred mono source reaches each side at -3.01 dB. A multichannel source plays at its [`spread`](../project/sound.md#spread) width, at unity on its own channels.
 
 ### AmbisonicPanningNode
 
@@ -89,12 +91,12 @@ Mixes multiple Ambisonic streams together.
 { "id": 7, "name": "AmbisonicMixer", "consume": [5, 10] }
 ```
 
-### StereoMixerNode
+### MixerNode
 
-Mixes multiple stereo streams together.
+Mixes multiple streams of the pipeline's output channel layout together.
 
 ```json
-{ "id": 8, "name": "StereoMixer", "consume": [3, 6] }
+{ "id": 8, "name": "Mixer", "consume": [3, 6] }
 ```
 
 ## Effect Nodes
@@ -201,11 +203,11 @@ The default pipeline shipped with Amplitude combines most of these nodes:
     { "id": 1, "name": "Input", "consume": [] },
     { "id": 2, "name": "Attenuation", "consume": [1] },
     { "id": 3, "name": "Occlusion", "consume": [2] },
-    { "id": 4, "name": "StereoPanning", "consume": [17] },
+    { "id": 4, "name": "SpeakerPanning", "consume": [17] },
     { "id": 5, "name": "AmbisonicPanning", "consume": [3] },
     { "id": 6, "name": "NearFieldEffect", "consume": [3] },
     { "id": 7, "name": "AmbisonicMixer", "consume": [18] },
-    { "id": 8, "name": "StereoMixer", "consume": [4, 6, 10, 12, 14] },
+    { "id": 8, "name": "Mixer", "consume": [4, 6, 10, 12, 14] },
     { "id": 10, "name": "AmbisonicBinauralDecoder", "consume": [7] },
     { "id": 11, "name": "Reflections", "consume": [1] },
     { "id": 12, "name": "AmbisonicBinauralDecoder", "consume": [11] },
@@ -213,7 +215,7 @@ The default pipeline shipped with Amplitude combines most of these nodes:
     { "id": 14, "name": "Reverb", "consume": [1] },
     { "id": 15, "name": "Obstruction", "consume": [3] },
     { "id": 16, "name": "EnvironmentEffect", "consume": [3] },
-    { "id": 17, "name": "StereoMixer", "consume": [15, 16] },
+    { "id": 17, "name": "Mixer", "consume": [15, 16] },
     { "id": 18, "name": "AmbisonicRotator", "consume": [5] },
     { "id": 9, "name": "Output", "consume": [13] }
   ]
