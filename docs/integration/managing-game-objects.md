@@ -316,7 +316,7 @@ AmReal32 entityFactor = caveEnvironment.GetFactor(player);
     Amplitude caches environment factors and only recalculates them when an entity moves or an environment changes. This is handled automatically during `AdvanceFrame()`.
 
 !!! note "Custom Environment Tracking"
-    By default, Amplitude automatically computes environment factors using the zones you define. However, if your game has its own spatial awareness system (e.g., a custom physics or zone system), you can disable automatic computation by setting `track_environments: false` in your [engine configuration](../project/engine-config.md#track_environments). When disabled, your game is responsible for computing and sending environment levels to the engine, and any zones defined in environments will be ignored.
+    `track_environments` defaults to `true`: your game is expected to compute and send environment levels to the engine itself, and any zones defined on environments are ignored. Set `track_environments: false` in your [engine configuration](../project/engine-config.md#track_environments) to have Amplitude compute environment factors automatically from the zones you define instead, as shown above.
 
 !!! tip "API Reference available"
     Check out the [API reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_environment.md) for the complete list of methods you can use with an Environment.
@@ -474,6 +474,11 @@ AmReal32 floorArea = concertHall.GetSurfaceArea(eRoomWall_Floor); // Wall surfac
 ### Room Processing Priority
 
 When multiple rooms exist in a scene, Amplitude processes them in order of volume (largest first). This ensures that the most significant acoustic spaces take priority when computational resources are limited.
+
+!!! note "Custom Room Tracking"
+    `track_rooms` defaults to `false`: Amplitude assigns each entity the room whose shape contains its location, computed automatically from the rooms you define. Set `track_rooms: true` in your [engine configuration](../project/engine-config.md#track_rooms) to track rooms yourself instead — call `Entity::SetRoom()` to assign each entity's room directly; room shapes are then ignored for assignment. `Engine::IsGameTrackingRooms()` reports which mode is active.
+
+    A single [Channel](./playing-audio.md#multi-position-channels) instance can also be given its own room directly with `ChannelInstance::SetRoom()`, independent of its entity's room — useful when one sound's multiple positions should sit in different rooms. `ChannelInstance::ResetRoom()` reverts it to following the entity (or the engine's automatic assignment) again.
 
 ### Pipeline Integration
 

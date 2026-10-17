@@ -118,6 +118,36 @@ eChannelPlaybackState state = channel.GetPlaybackState(); // eChannelPlaybackSta
 !!! tip "API Reference available"
     Check out the [API Reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel.md) to see the complete list of methods you can use with a Channel.
 
+## Seeking and Scheduling
+
+A Channel can report and change its own playback position, and align playback actions to the engine's audio clock for sample-accurate timing:
+
+```cpp
+// Get the current playback position, in milliseconds
+AmTime position = channel.GetPlaybackPosition();
+
+// Seek to a new position, in milliseconds
+channel.SetPlaybackPosition(5000.0);
+```
+
+`Stop()`, `Pause()`, `Resume()`, and `SetPlaybackPosition()` each have an overload that takes a `clock` parameter instead of acting immediately: the action is scheduled to take effect at that exact frame of [`Engine::GetAudioClock()`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_engine.md#public-functions), rather than on whichever frame the game thread happens to call it from.
+
+```cpp
+// Schedule a seek to land in exactly half a second
+AmUInt64 clock = amEngine->GetAudioClock() + amEngine->GetAudioClockRate() / 2;
+channel.SetPlaybackPosition(0.0, clock);
+
+// Schedule a stop with a fade, at the same clock frame
+channel.Stop(kMinFadeDuration, clock);
+```
+
+A freshly played channel can also be scheduled to start at an exact clock frame, as long as it hasn't started rendering yet:
+
+```cpp
+Channel sound = amEngine->Play("countdown_beep");
+sound.ScheduleStart(amEngine->GetAudioClock() + amEngine->GetAudioClockRate()); // Starts in exactly one second.
+```
+
 ## Playback Events
 
 Amplitude allows you to register callbacks for notable playback events within a Channel:
@@ -154,8 +184,69 @@ channel.On(eChannelEvent_End, [](ChannelEventInfo info) {
 });
 ```
 
+!!! note "Delivery timing"
+    Events fire when the voice reports them, or on the next frame — never synchronously at the moment the thing they describe actually happens. There is no way to unregister a callback once added, so only register callbacks whose lifetime you control. Any `userData` you pass must outlive the channel's `Stop` event, including the `Stop` that `Engine::Deinitialize()` raises for channels still playing.
+
 !!! tip "API Reference available"
-    You can also pass arbitrary data to the method and access it in the callback using the event `info`. Check out the [Channel API Reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel.md#public-functions) and the [ChannelEventInfo API Reference](../api/struct_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel_event_info.md) to learn more.
+    You can also pass arbitrary data to the method and access it in the callback through `info.m_userData`. Check out the [Channel API Reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel.md#public-functions) and the [ChannelEventInfo API Reference](../api/struct_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel_event_info.md) to learn more.
+
+## Multi-Position Channels
+
+A Channel can play from more than one world position at once — useful for a sound that should be heard from several places simultaneously, such as a river running through a level, or a bank of identical, independently-timed machines.
+
+```cpp
+// Enable instancing before adding any instance
+channel.EnableInstancing(eChannelInstanceMode_Blended);
+```
+
+Two modes are available:
+
+| Mode | Behavior | Example |
+|------|----------|---------|
+| `eChannelInstanceMode_Blended` | All instances share one playback cursor; the sound is perceived from every position at once, with weighted-blend attenuation. | A river heard from multiple points along its path. |
+| `eChannelInstanceMode_Separate` | Each instance has its own playback cursor, so the same sound plays independently and out of sync at each position. | Multiple torches sharing a fire sound, unsynchronized. |
+
+Add and remove positions with `AddInstance()` / `RemoveInstance()`:
+
+```cpp
+ChannelInstance a = channel.AddInstance({ 0.0f, 0.0f, 0.0f });
+ChannelInstance b = channel.AddInstance({ 50.0f, 0.0f, 0.0f });
+
+// ... later
+channel.RemoveInstance(a.GetId());
+
+// Or remove every instance at once
+channel.ClearInstances();
+```
+
+Each `ChannelInstance` has its own location, and can override the orientation, obstruction, occlusion, room, and (in `Blended` mode) the attenuation weight it would otherwise inherit from the channel's entity:
+
+```cpp
+// Give this instance its own orientation instead of following the entity's
+instance.SetOrientation(Orientation({ 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f }));
+
+// Give it its own obstruction and occlusion, independent of the entity
+instance.SetObstruction(0.3f);
+instance.SetOcclusion(0.0f);
+
+// Put this instance in a specific room, independent of the entity's room tracking
+instance.SetRoom(amEngine->GetRoom(2));
+
+// Revert any of these back to following the entity
+instance.ResetOrientation();
+instance.ResetObstruction();
+instance.ResetOcclusion();
+instance.ResetRoom();
+
+// Weight this instance's contribution in Blended mode (default 1.0)
+instance.SetWeight(0.5f);
+```
+
+!!! info
+    In `Blended` mode, obstruction, occlusion, and room are averaged across every instance, weighted by how much each one contributes to what the listener actually hears. In `Separate` mode, each instance is rendered — and so obstructed, occluded, and roomed — on its own.
+
+!!! tip "API Reference available"
+    Check out the [Channel](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel.md) and [ChannelInstance](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel_instance.md) API references for the complete list of methods.
 
 [sound object]: ../project/sound-object.md
 [Channel]: ../deep-dive/concepts.md#channels

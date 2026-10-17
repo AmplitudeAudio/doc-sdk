@@ -99,6 +99,35 @@ Set the [Scope] in which this action will be executed. If this value is set to `
 }
 ```
 
+## Triggering at Runtime
+
+Once built, an event is triggered from game code through `Engine::Trigger()`, by its name, ID, or [handle](../integration/playing-audio.md#handles):
+
+```cpp
+// By name
+EventCanceler canceler = amEngine->Trigger("player_footstep", entity);
+
+// By ID
+EventCanceler canceler = amEngine->Trigger(876, entity);
+```
+
+Triggering an event with its `EventHandle` is faster than using its name or ID, since no lookup is needed. An `Entity` is always required: it is the one used to resolve any action whose [`scope`](#scope) is `Entity`.
+
+`Trigger()` returns an `EventCanceler`, which wraps the running `EventInstance`:
+
+```cpp
+// Abort the event before it completes
+canceler.Cancel();
+
+// Run a callback when the event finishes, aborted or not
+canceler.GetEvent()->OnFinish([](bool aborted) {
+    amLogDebug(aborted ? "Event aborted" : "Event finished");
+});
+```
+
+!!! tip "API Reference available"
+    Check out the [Engine](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_engine.md), [EventCanceler](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_event_canceler.md), and [EventInstance](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_event_instance.md) API references to learn more.
+
 [Sound Objects]: ./sound-object.md
 [Buses]: ./buses-config.md
 [Scope]: ./api.md

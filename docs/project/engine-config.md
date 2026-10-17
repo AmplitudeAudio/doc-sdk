@@ -89,7 +89,7 @@ The `panning_mode` attribute defines how Amplitude will render spatial sounds to
 | --- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0   | Stereo                | 2D stereo (left/right) panning. Spatialized sounds will be panned based on their horizontal (the XY plane) position in listener space.                                                                          |
 | 1   | BinauralLowQuality    | HRTF based panning using first-order Ambisonics, over a virtual array of 8 loudspeakers arranged in a cube configuration around the listener.                                                                   |
-| 2   | BinauralMediumQuality | HRTF based panning using second-order Ambisonics, over a virtual array of 20 loudspeakers arranged on the vertices of a dodecahedron, instead of a horizontal 12-speaker ring, so it keeps elevation.            |
+| 2   | BinauralMediumQuality | HRTF based panning using second-order Ambisonics, over a virtual array of 20 loudspeakers arranged on the vertices of a dodecahedron, which preserves elevation.                                                 |
 | 3   | BinauralHighQuality   | HRTF based panning using third-order Ambisonics, over a virtual array of 26 loudspeakers arranged in a [Lebedev grid](https://people.sc.fsu.edu/~jburkardt/m_src/sphere_lebedev_rule/sphere_lebedev_rule.html). |
 
 ### pipeline
@@ -209,6 +209,14 @@ Defines whether the game is tracking environments. This means that the game will
 
 Setting this value to `false` will instruct Amplitude to track environment amounts by itself. This way, Amplitude will use environment shapes and sound positions to compute the environment amounts.
 
+### track_rooms
+
+`boolean` `default: false`
+
+Defines whether the game is tracking rooms. This means that the game will compute and send the room of each entity to the engine, through `Entity::SetRoom()`. This implies that the shapes defined in rooms will not be used to assign a room to the sounds played by an entity.
+
+By default (`false`), Amplitude assigns each entity the room whose shape contains its location — the opposite default direction from [`track_environments`](#track_environments), which defaults to the game tracking instead.
+
 ## buses_file
 
 `string` `required`
@@ -246,6 +254,7 @@ The following example describes an engine configuration file:
   "game": {
     "listener_fetch_mode": "Nearest",
     "track_environments": true,
+    "track_rooms": false,
     "listeners": 100,
     "entities": 4096,
     "environments": 512,
