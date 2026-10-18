@@ -48,7 +48,7 @@ Define the RTPC in your project:
 
 ## Mapping Curves in Sound Assets
 
-Reference the RTPC in a sound object and map it to a property using a curve:
+Reference the RTPC in a sound object and map it to a property using a curve. A [`RtpcCompatibleValue`](../project/api.md#rtpc-compatible-value) needs `kind: "RTPC"`, and its `rtpc` field is an [`RtpcParameter`](../project/api.md#rtpc-compatible-value-rtpc) — an object with the RTPC's `id` (`100`, for `player_speed`, as defined above) and the `curve` itself:
 
 ```json
 {
@@ -57,27 +57,33 @@ Reference the RTPC in a sound object and map it to a property using a curve:
   "path": "sounds/engine.wav",
   "loop": { "enabled": true },
   "gain": {
-    "rtpc": "player_speed",
-    "curve": {
-      "parts": [
-        {
-          "start": { "x": 0, "y": 0.2 },
-          "end": { "x": 20, "y": 1.0 },
-          "fader": "EaseIn"
-        }
-      ]
+    "kind": "RTPC",
+    "rtpc": {
+      "id": 100,
+      "curve": {
+        "parts": [
+          {
+            "start": { "x": 0, "y": 0.2 },
+            "end": { "x": 20, "y": 1.0 },
+            "fader": "EaseIn"
+          }
+        ]
+      }
     }
   },
   "pitch": {
-    "rtpc": "player_speed",
-    "curve": {
-      "parts": [
-        {
-          "start": { "x": 0, "y": 0.8 },
-          "end": { "x": 20, "y": 1.5 },
-          "fader": "Linear"
-        }
-      ]
+    "kind": "RTPC",
+    "rtpc": {
+      "id": 100,
+      "curve": {
+        "parts": [
+          {
+            "start": { "x": 0, "y": 0.8 },
+            "end": { "x": 20, "y": 1.5 },
+            "fader": "Linear"
+          }
+        ]
+      }
     }
   }
 }
@@ -173,7 +179,7 @@ rtpc->SetValue(nearestEnemy.GetDistance());
 
 ## Effect Parameter RTPCs
 
-RTPCs can also control effect parameters. In the effect asset, use `rtpc` values:
+RTPCs can also control [effect](../project/effect.md) parameters. `parameters` is a flat array of `RtpcCompatibleValue`, positional — each entry maps to the effect's parameters in order, by index, not by name:
 
 ```json
 {
@@ -182,9 +188,9 @@ RTPCs can also control effect parameters. In the effect asset, use `rtpc` values
   "effect": "BiquadResonant",
   "parameters": [
     {
-      "name": "frequency",
-      "value": {
-        "rtpc": "player_underwater_depth",
+      "kind": "RTPC",
+      "rtpc": {
+        "id": 101,
         "curve": {
           "parts": [
             {
@@ -200,7 +206,7 @@ RTPCs can also control effect parameters. In the effect asset, use `rtpc` values
 }
 ```
 
-As the player goes deeper underwater, the low-pass filter cutoff drops from 20kHz to 400Hz.
+This assumes an RTPC named `player_underwater_depth` with `id: 101`, defined the same way as `player_speed` above. As the player goes deeper underwater, the low-pass filter cutoff (the first of `BiquadResonant`'s parameters) drops from 20kHz to 400Hz.
 
 ## Debugging RTPCs
 

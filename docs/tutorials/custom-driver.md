@@ -186,9 +186,7 @@ If you do not call `Driver::SetDefault()`, the engine will use the driver name s
 
 ```json
 {
-  "driver": {
-    "name": "Timer"
-  }
+  "driver": "Timer"
 }
 ```
 

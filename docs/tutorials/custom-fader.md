@@ -132,7 +132,7 @@ Or assign it to a bus for ducking transitions:
       "gain": 1.0,
       "duck_buses": [
         {
-          "target_bus": "voices",
+          "id": 3,
           "target_gain": 0.3,
           "fade_in": {
             "duration": 200,
@@ -144,6 +144,11 @@ Or assign it to a bus for ducking transitions:
           }
         }
       ]
+    },
+    {
+      "id": 3,
+      "name": "voices",
+      "gain": 1.0
     }
   ]
 }

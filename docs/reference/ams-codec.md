@@ -25,23 +25,25 @@ Use the [`amac`](cli-tools.md#amac) CLI tool to create AMS files:
 amac -e input.wav output.ams
 
 # High quality with increased look-ahead
-amac -e --look-ahead 5 input.wav output.ams
+amac -e -5 input.wav output.ams
 
 # Disable noise shaping (faster encode, slightly lower quality)
-amac -e --no-noise-shaping input.wav output.ams
+amac -e -f input.wav output.ams
 
 # Custom block size
-amac -e --block-size-shift 2 input.wav output.ams
+amac -e -b 12 input.wav output.ams
 ```
 
 ### Encoding Parameters
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `look-ahead` | `3` | Number of samples to look ahead for better prediction. Higher values improve quality at the cost of encode time. |
-| `noise-shaping` | Enabled | Applies noise shaping to push quantization error into less audible frequencies. |
-| `block-size-shift` | `0` | Controls the ADPCM block size as a power-of-two shift. Larger blocks improve compression but reduce seek granularity. |
-| `resample` | Disabled | Resamples the input to a target sample rate before encoding. |
+| Look-ahead level (`-0`…`-8`) | `-3` | Look-ahead level for better prediction. Higher values improve quality at the cost of encode time. |
+| Noise shaping (`-f` disables it) | Enabled | Applies noise shaping to push quantization error into less audible frequencies. |
+| `-b, --block-size-shift` | `0` (auto) | Controls the ADPCM block size as a power-of-two shift. Must be in `[8, 15]`; `0` computes it automatically from channel count and sample rate. |
+| `-r, --resample` | Disabled | Resamples the input to a target sample rate (`[8000, 384000]` Hz) before encoding. |
+
+See the [`amac` reference](cli-tools.md#amac) for the full flag list.
 
 ## Decoding
 

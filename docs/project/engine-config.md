@@ -242,9 +242,9 @@ The `buses_file` property defines the path to the binary (`.ambus`) file that co
 
 ## driver
 
-`string` `required`
+`string` `optional`
 
-The `driver` property indicates the name of the audio [Driver](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_driver.md) implementation to use for communication with the physical audio device. You can implement multiple audio drivers as needed and register them in the engine with the plugin API.
+The `driver` property indicates the name of the audio [Driver](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_driver.md) implementation to use for communication with the physical audio device. You can implement multiple audio drivers as needed and register them in the engine with the plugin API. If empty, or the given name is not registered, the default driver is used instead.
 
 ## Example
 

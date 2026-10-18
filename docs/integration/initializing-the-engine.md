@@ -70,7 +70,7 @@ The file system component is responsible to read/write resources as needed by th
 The used file system implementation should be set as the default one in the engine after the initialization. For example, if you use the `DiskFileSystem` implementation, a typical usage will look like:
 
 ```cpp
-auto fs = std::make_shared<DiskFileSystem>();
+auto fs = AmSharedPtr<DiskFileSystem, eMemoryPoolKind_IO>::Make();
 fs->SetBasePath(AM_OS_STRING("./my_project")); // Set the base path of the file system. For the DiskFileSystem, this path is the path to your Amplitude project build files.
 
 amEngine->SetFileSystem(fs); // Set the file system implementation to use in the engine.
@@ -180,7 +180,7 @@ int main(int argc, char* argv[])
   // Pass a std::unique_ptr<MemoryAllocator> to use a custom allocator.
   MemoryManager::Initialize();
 
-  auto fs = std::make_shared<DiskFileSystem>();
+  auto fs = AmSharedPtr<DiskFileSystem, eMemoryPoolKind_IO>::Make();
 
   // Set the base path of the file system. Usually the path to your Amplitude project.
   fs->SetBasePath(AM_OS_STRING("./my_project"));

@@ -96,7 +96,7 @@ During `AdvanceFrame()`, the engine:
 3. Prepares mixer layers for the next audio frame.
 4. Returns control to the game thread.
 
-`AdvanceFrame()` should be called **once per game frame**, ideally at a fixed interval (e.g., 60 Hz). It does not need to match the audio callback rate (e.g., 480 Hz for a 512-sample buffer at 48 kHz).
+`AdvanceFrame()` should be called **once per game frame**, ideally at a fixed interval (e.g., 60 Hz). It does not need to match the audio callback rate (e.g., ~93.75 Hz for a 512-sample buffer at 48 kHz).
 
 ## Async Loading
 

@@ -27,7 +27,7 @@ Use the [`ampk`](cli-tools.md#ampk) CLI tool:
 ampk ./my_project/ output.ampk
 
 # LZ4 compressed (smaller file)
-ampk -c 1 -b 128 ./my_project/ output.ampk
+ampk -c 1 -s 128 ./my_project/ output.ampk
 ```
 
 ## File Structure
@@ -57,8 +57,13 @@ At runtime, use `PackageFileSystem` to load assets from an `.ampk` file:
 
 ```cpp
 // Create a package file system
-auto packageFs = std::make_shared<PackageFileSystem>();
+auto packageFs = AmSharedPtr<PackageFileSystem, eMemoryPoolKind_IO>::Make();
+
+// Tell it how to read the .ampk file itself — here, from local disk.
+// This must be set before SetBasePath(), which resolves the path through it.
+packageFs->SetPlatformFileSystem<DiskFileSystem>();
 packageFs->SetBasePath(AM_OS_STRING("assets/audio.pak"));
+
 packageFs->StartOpenFileSystem();
 while (!packageFs->TryFinalizeOpenFileSystem())
     Thread::Sleep(1);
@@ -66,6 +71,8 @@ while (!packageFs->TryFinalizeOpenFileSystem())
 // Set it as the engine's file system
 amEngine->SetFileSystem(packageFs);
 ```
+
+`SetPlatformFileSystem()` has a second overload that takes an already-constructed `std::shared_ptr<FileSystem>` instead of constructing one in place — useful if you need to configure that file system further before handing it over, or want to reuse one you already have.
 
 The engine will then load all assets (sound banks, configs, etc.) from the package transparently.
 

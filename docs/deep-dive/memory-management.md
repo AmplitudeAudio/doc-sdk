@@ -85,7 +85,7 @@ public:
     // ...
 };
 
-MemoryManager::Initialize(std::make_shared<MyAllocator>());
+MemoryManager::Initialize(std::make_unique<MyAllocator>());
 ```
 
 ## Leak Detection

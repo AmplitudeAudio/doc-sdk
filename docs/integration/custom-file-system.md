@@ -182,7 +182,7 @@ int main()
     MemoryManager::Initialize();
 
     // Create and open the custom file system
-    auto fs = std::make_shared<NetworkFileSystem>();
+    auto fs = AmSharedPtr<NetworkFileSystem, eMemoryPoolKind_IO>::Make();
     fs->SetBasePath(AM_OS_STRING("https://assets.mygame.com/audio/"));
     fs->StartOpenFileSystem();
     while (!fs->TryFinalizeOpenFileSystem())

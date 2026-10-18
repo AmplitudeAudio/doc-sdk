@@ -35,7 +35,7 @@ int main()
     MemoryManager::Initialize();
 
     // Or initialize with custom allocator
-    MemoryManager::Initialize(std::make_shared<MyCustomAllocator>());
+    MemoryManager::Initialize(std::make_unique<MyCustomAllocator>());
 }
 ```
 
@@ -165,7 +165,7 @@ public:
 };
 
 // Use it
-MemoryManager::Initialize(std::make_shared<MyAllocator>());
+MemoryManager::Initialize(std::make_unique<MyAllocator>());
 ```
 
 ## Performance Tips
