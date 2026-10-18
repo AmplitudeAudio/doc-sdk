@@ -143,7 +143,7 @@ This reference documents common issues encountered when using the Amplitude Audi
 |-------|----------|
 | No audio output | Request `AUDIO` permission in `AndroidManifest.xml`. |
 | High latency | Use the AAudio driver path in MiniAudio (enabled by default). |
-| AssetManagerFileSystem not found | Use `AndroidAssetManagerFileSystem` for APK assets. |
+| Assets not found when packaged in the APK | Use `AssetManagerFileSystem` with a valid `AAssetManager*` to read assets bundled inside the APK. |
 
 ### iOS
 

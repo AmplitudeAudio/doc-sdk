@@ -216,10 +216,10 @@ Amplitude includes several built-in file system implementations:
 
 | FileSystem | Description | Use Case |
 |------------|-------------|----------|
-| `DiskFileSystem` | Standard OS file I/O | Desktop and mobile default |
-| `PackageFileSystem` | Reads from `.ampk` packages | Distributed builds |
-| `AndroidAssetManagerFileSystem` | Android `AAssetManager` | Android native apps |
-| `NSFileSystem` | iOS `NSBundle` | iOS native apps |
+| [`DiskFileSystem`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_disk_file_system.md) | Standard OS file I/O | Desktop and mobile default |
+| [`PackageFileSystem`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_package_file_system.md) | Reads from `.ampk` packages | Distributed builds |
+| [`AssetManagerFileSystem`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_asset_manager_file_system.md) | Android `AAssetManager` | Android native apps |
+| [`NSFileSystem`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_n_s_file_system.md) | iOS `NSFileManager` | iOS native apps |
 
 ## Best Practices
 
