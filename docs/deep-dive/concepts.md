@@ -135,6 +135,35 @@ provide position, velocity, orientation, and other information to the wrapped so
 - [Listener]: represents a listener in the game. A listener is an object that is able to hear the sound objects. A game
 should have at least one Listener to let Amplitude render spatial audio.
 
+## Coordinate Systems
+
+Every position, velocity, and orientation you give to an [Entity], [Listener], [Environment](../integration/managing-game-objects.md#environments), or [Room](../integration/managing-game-objects.md#rooms) is interpreted in Amplitude's internal coordinate system: **right-handed, Z-up**. Concretely, `(1, 0, 0)` points right, `(0, 1, 0)` points forward, and `(0, 0, 1)` points up.
+
+Most game engines don't use that convention natively:
+
+| Engine | Handedness | Up axis |
+|--------|------------|---------|
+| Amplitude (internal) | Right-handed | Z |
+| Unity | Left-handed | Y |
+| Unreal Engine | Left-handed | Z |
+| Godot | Right-handed | Y |
+
+If your game's coordinate system differs from Amplitude's, convert your vectors and quaternions at the boundary — right before calling `SetLocation()`/`SetOrientation()` — rather than changing how your game represents space internally. `CartesianCoordinateSystem` provides named presets for the common cases (`RightHandedYUp()`, `LeftHandedYUp()`, `RightHandedZUp()`, `LeftHandedZUp()`, and `AmbiX()` for the Ambisonics AmbiX channel convention) plus a `Convert()` API that takes care of both axis remapping and winding:
+
+```cpp
+using namespace SparkyStudios::Audio::Amplitude;
+
+// Convert a Unity-space position (left-handed, Y-up) into Amplitude's internal space
+const AmVector3 unityPosition = { 10.0f, 1.8f, 5.0f };
+const AmVector3 amplitudePosition = CartesianCoordinateSystem::ConvertToDefault(
+    unityPosition, CartesianCoordinateSystem::LeftHandedYUp());
+
+listener.SetLocation(amplitudePosition);
+```
+
+!!! tip "API Reference available"
+    Check out the [CartesianCoordinateSystem API Reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_cartesian_coordinate_system.md) for the full conversion API, including quaternion and scalar conversion and building a custom coordinate system from arbitrary axes.
+
 ## Sound Objects
 
 A sound object in Amplitude is the source of audio samples. You can apply playback actions to the sound at runtime
