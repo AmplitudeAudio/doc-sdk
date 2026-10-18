@@ -10,8 +10,8 @@ This guide walks you through the essential steps to initialize the Amplitude eng
     Before following this guide, make sure you have:
 
     - [Built and installed](installation.md) the Amplitude SDK
-    - Set up an [Amplitude project](../project/project-architecture.md) with at least one sound bank
-    - Compiled your project assets using the `build_project.py` script
+    - Set up an [Amplitude project](../project/project-architecture.md) with at least one sound bank — `am project init` scaffolds one for you, see the [`am` CLI reference](../reference/am-cli.md)
+    - [Compiled your project assets](../integration/compiling-amplitude-project.md) with `am project build`
 
 ## Step 1: Include the SDK
 
@@ -271,3 +271,4 @@ Now that you have audio playing, explore these topics to build a complete audio 
 - **[The Rendering Loop](../integration/the-rendering-loop.md)** — Optimize your game loop integration
 - **[Project Reference](../project/index.md)** — Configure sounds, effects, attenuations, and more
 - **[Pipeline](../project/pipeline.md)** — Customize the audio processing pipeline
+- **[am CLI](../reference/am-cli.md)** — Author project assets and build them from the command line

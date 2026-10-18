@@ -267,7 +267,7 @@ Create a sound asset JSON file that references your raw audio file:
 }
 ```
 
-Compile the project with `build_project.py` and load the bank at runtime. The engine will automatically route `.raw` files to your custom codec.
+Compile the project with `am project build` and load the bank at runtime. The engine will automatically route `.raw` files to your custom codec.
 
 ## Step 4: Streaming vs Loading
 

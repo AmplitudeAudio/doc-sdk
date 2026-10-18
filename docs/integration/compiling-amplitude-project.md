@@ -5,47 +5,26 @@ diataxis: how-to
 ---
 
 !!! note
-    You will need to have an Amplitude project to follow these instructions. Please read the [project setup](../project/project-architecture.md) documentation to create a project. You can also get one of the [sample projects](https://github.com/AmplitudeAudio/sdk/tree/develop/samples) provided in the GitHub repository.
+    You will need to have an Amplitude project to follow these instructions. `am project init` scaffolds one for you — see the [`am` CLI reference](../reference/am-cli.md) — or read the [project setup](../project/project-architecture.md) documentation to create one by hand. You can also get one of the [sample projects](https://github.com/AmplitudeAudio/sdk/tree/develop/samples) provided in the GitHub repository.
 
-As explained in the [project architecture](../project/project-architecture.md) documentation, an Amplitude project is mainly based on JSON files. But when it's time to integrate the engine with your game, it's required to compile these JSON files into binaries, through the `flatc` compiler.
-
-The SDK comes with python scripts you can use to build an entire project, or clean any previously compiled binaries. To use them you will need to download the flatbuffers compiler (`flatc`) corresponding to your platform, and make sure [Python](https://python.org) is installed and accessible through your `PATH` environment variable.
+As explained in the [project architecture](../project/project-architecture.md) documentation, an Amplitude project is mainly based on JSON files. Before the engine can load them, they need to be compiled into binaries — the `.ambank`, `.ampipeline`, and other files the rest of this documentation refers to.
 
 ## Building a project
 
-The `build_project.py` script is used to build an Amplitude project. The script can take the following command line
-arguments:
-
-| Argument | Required | Description |
-|--|---|--|
-| `-f`, `--flatc`| `false` | The path to the `flatc` executable. This argument is optional and if not provided, the script will look up for a valid `flatc` executable in the `PATH` environment variable and in the `bin` directory of your Amplitude Audio SDK installation. |
-| `-p`, `--project-path` | `true` | The path to the Amplitude project. You should specify the full path to the directory containing Amplitude assets. |
-| `-b`, `--build-path` | `true` | The path to the directory where built files will be created. The build directory structure will be the same as the project directory. If the given path doesn't exist it will be automatically created. |
-
-### Example
+From the project's root directory, run:
 
 ```bash
-python3 $AM_SDK_PATH/scripts/build_project.py -p "/path/to/amplitude/project" -b "/path/to/build"
+am project build
 ```
 
-## Cleaning a build
+This validates every asset in the project, then compiles them into binaries, in the project's build directory by default. Validation runs first regardless — pass `--fail-fast` to stop at the first error instead of collecting every validation failure before compiling.
 
-You may want to clean all the build files generated in the previous step. For that purpose, the SDK comes with a `clean_project.py`
-script. Its usage is the same as the `build_project.py` script, except that it's not needed to provide the path to the
-`flatc` executable.
+| Flag | Description |
+|------|-------------|
+| `-o`, `--output <dir>` | Build into `<dir>` instead of the project's default build directory. |
+| `--clean` | Remove existing build output before generating new files. |
+| `--fail-fast` | Stop on the first validation error instead of continuing. |
 
-### Example
+`am project build` reads the FlatBuffers schemas it needs straight from the SDK — set [`AM_SDK_PATH`](../getting-started/installation.md#install-the-sdk) to your SDK installation, and no separate `flatc` install is required.
 
-```bash
-python3 $AM_SDK_PATH/scripts/clean_project.py -p "/path/to/amplitude/project" -b "/path/to/build"
-```
-
-## Additional command line arguments
-
-Both `build_project.py` and `clean_project.py` scripts provide the following additional arguments:
-
-| Argument | Required | Description |
-|--|---|--|
-| `-h`, `--help` | `false` | Displays help/documentation about the usage of the running script. |
-| `--no-logo` | `false` | Used to not display the copyright header. |
-| `-v`, `--version` | `false` | Shows the version of the running script. |
+To check a project without building it, use `am project validate`; see the [`am` CLI reference](../reference/am-cli.md#am-project) for its options.

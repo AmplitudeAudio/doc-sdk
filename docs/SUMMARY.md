@@ -48,6 +48,7 @@
     - [Custom Reverb](tutorials/custom-reverb.md)
 - [Reference](reference/index.md)
     - [CLI Tools](reference/cli-tools.md)
+    - [am CLI](reference/am-cli.md)
     - [Built-in Codecs](reference/codecs.md)
     - [Built-in Faders](reference/faders.md)
     - [Built-in Pipeline Nodes](reference/pipeline-nodes.md)

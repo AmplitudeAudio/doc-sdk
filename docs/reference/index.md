@@ -11,6 +11,7 @@ This section contains concise reference material for the Amplitude Audio SDK.
 ## Tools
 
 - **[CLI Tools](cli-tools.md)** - Reference for `amac`, `amir`, and `ampk`
+- **[am CLI](am-cli.md)** - Reference for `am`, the project scaffolding and asset-authoring tool
 
 ## Built-ins
 

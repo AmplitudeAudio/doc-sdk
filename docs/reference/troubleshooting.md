@@ -24,7 +24,7 @@ This reference documents common issues encountered when using the Amplitude Audi
 |-------|----------|
 | Null file system pointer | Ensure `SetFileSystem()` is called with a valid pointer. |
 | Plugin ABI mismatch | Rebuild plugins with the same compiler and SDK version. |
-| Corrupt project files | Try to regenerate project files with `build_project.py`. |
+| Corrupt project files | Try to regenerate project files with `am project build`. |
 
 ## Audio Playback
 
@@ -100,12 +100,12 @@ This reference documents common issues encountered when using the Amplitude Audi
 
 ## Asset Pipeline
 
-### Issue: build_project.py fails
+### Issue: am project build fails
 
 | Cause | Solution |
 |-------|----------|
-| Missing FlatBuffers compiler | Install `flatc` and ensure it's in your PATH. |
-| Invalid JSON syntax | Validate all `.json` files with a JSON linter. |
+| SDK not found | Set `AM_SDK_PATH` to your SDK installation; see [Compiling Amplitude Projects](../integration/compiling-amplitude-project.md). |
+| Invalid JSON syntax | Validate all `.json` files with a JSON linter, or run `am project validate` for a detailed report. |
 | Missing sound file | Verify all `path` references in sound assets exist. |
 | Duplicate IDs | Ensure all asset IDs are unique across the project. |
 
