@@ -18,7 +18,7 @@ Amplitude comes with a default [`ConsoleLogger`](../api/class_sparky_studios_1_1
 class MyLogger : public Logger
 {
 protected:
-  void Log(LogMessageLevel level, const char* file, int line, const AmString& message) override
+  void Log(eLogMessageLevel level, const char* file, int line, const AmString& message) override
   {
     // Write the log message where you want here, maybe a file, or a network buffer
   }
@@ -37,9 +37,7 @@ Setting the logger is optional, as it is not a required component. But if you wa
 
 The memory manager is the first **required** component to initialize. It is responsible for all the allocations occurring in the SDK (even the ones due to other components' initialization), and in your application.
 
-Before initializing the memory manager, you need to create an implementation of the [`MemoryAllocator`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_memory_allocator.md) interface.
-
-When initializing the memory manager, you provide a concrete `MemoryAllocator` instance. The SDK calls into your allocator for every allocation, including allocations triggered by other engine components.
+By default, the memory manager uses the [allocator of the SDK](../deep-dive/memory-management.md). You can also provide your own implementation of the [`MemoryAllocator`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_memory_allocator.md) interface. The SDK then calls into it for every allocation, including the ones triggered by other engine components.
 
 A typical memory manager initialization code will look like this:
 
@@ -50,9 +48,7 @@ using namespace SparkyStudios::Audio::Amplitude;
 
 int main(int argc, char* argv[])
 {
-  // Initialize the memory manager with the default allocator.
-  // To use a custom allocator, pass a std::unique_ptr<MemoryAllocator> to Initialize().
-  // Example: MemoryManager::Initialize(std::make_unique<MyCustomAllocator>());
+  // Initialize the memory manager with the default allocator
   MemoryManager::Initialize();
 
   // ... your code ...
@@ -61,6 +57,25 @@ int main(int argc, char* argv[])
 
   return 0;
 }
+```
+
+To use the allocator of your game, implement the [`MemoryAllocator`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_memory_allocator.md) interface, and give it to the memory manager:
+
+```cpp
+class MyAllocator : public MemoryAllocator
+{
+public:
+  AmVoidPtr Malloc(eMemoryPoolKind pool, AmSize size) override;
+  AmVoidPtr Realloc(eMemoryPoolKind pool, AmVoidPtr address, AmSize size) override;
+  AmVoidPtr Malign(eMemoryPoolKind pool, AmSize size, AmUInt32 alignment) override;
+  AmVoidPtr Realign(eMemoryPoolKind pool, AmVoidPtr address, AmSize size, AmUInt32 alignment) override;
+  void Free(eMemoryPoolKind pool, AmVoidPtr address) override;
+  AmSize SizeOf(eMemoryPoolKind pool, AmVoidPtr address) override;
+};
+```
+
+```cpp
+MemoryManager::Initialize(std::make_unique<MyAllocator>());
 ```
 
 ## FileSystem
@@ -97,25 +112,28 @@ while (!amEngine->TryFinalizeCloseFileSystem()) // While the file system is stil
 
 ## Plugins
 
-Plugins allow you to extend the functionalities of the engine (eg: adding codecs, filters, faders, pipeline nodes, etc...), and therefore, they should be loaded before the engine itself is initialized.
+Plugins allow you to extend the functionalities of the engine (eg: adding codecs, filters, faders, pipeline nodes, etc...), and therefore, they should be loaded before the engine itself is initialized. Loading one afterwards is refused.
 
-Amplitude comes shipped with some default plugins you may enable if necessary. To do so, you should call the following
-function:
+### Default extensions
+
+Amplitude comes shipped with default extensions: its codecs, driver, faders, filters, resamplers, and pipeline nodes. Register them with the following function:
 
 ```cpp
-// Register all the default plugins shipped with the engine
+// Register all the default extensions shipped with the engine
 Engine::RegisterDefaultExtensions();
 ```
 
 !!! info
-    Unless you are not going to use any of the bundled features of the engine, it is **highly** recommended enabling default plugins.
+    Unless you are not going to use any of the bundled features of the engine, it is **highly** recommended registering the default extensions.
 
-You are also able to create custom plugins, and build them as shared libraries for use in your applications. These libraries are loaded dynamically at runtime by the engine.
+### Shared plugins
+
+Plugins built as shared libraries are loaded at runtime by the engine.
 
 !!! warning
-    If using custom/external plugins, you **must** link Amplitude as a shared library to your program. Otherwise, your program and plugins won't share the same memory space, and plugins won't work properly.
+    When loading shared plugins, you **must** link Amplitude as a shared library to your program. Otherwise, your program and your plugins will each have their own engine. If you link Amplitude statically, use [static plugins](#static-plugins).
 
-The SDK allows you to set the paths in which to search for external plugins:
+The SDK allows you to set the paths in which to search for plugins:
 
 ```cpp
 // The path is relative to the working directory, which is usually the same path as the executable.
@@ -125,17 +143,77 @@ Engine::AddPluginSearchPath(AM_OS_STRING("./my_project/plugins"));
 You must add all the search paths before loading plugins, as you cannot load a plugin using a path, either relative or absolute.
 
 !!! info
-    By default, the engine will search first in the working directory **before** to look in the added search paths.
+    The engine searches first in the directory of the executable, then in the working directory, and finally in the added search paths.
 
 Once the search paths have been added, the engine can now load your plugins:
 
 ```cpp
-Engine::LoadPlugin(AM_OS_STRING("vorbis_plugin")); // Official plugin for Vorbis/OGG codec
+Engine::LoadPlugin(AM_OS_STRING("AmplitudeCodecVorbis")); // Official plugin for Vorbis/OGG codec
 Engine::LoadPlugin(AM_OS_STRING("MyCustomPlugin")); // Any other awesome plugin you will build
 ```
 
 !!! info
-    Note that plugins are loaded using their canonical name, without prefix (eg: `lib` on UNIX platforms) and without extension (eg: `.dll` on Windows platforms). Amplitude will add them for you automatically.
+    Note that plugins are loaded using the name of their library, without prefix (eg: `lib` on UNIX platforms) and without extension (eg: `.dll` on Windows platforms). Amplitude will add them for you automatically. The debug builds of the official plugins have the `_d` suffix, like `AmplitudeCodecVorbis_d`.
+
+### Static plugins
+
+iOS and Android games can't load shared plugins. Link them statically instead, on these platforms or on any other. Each plugin must be referenced once at global scope in a source file of your game, with the identifier it was defined with, then all of them are registered with a single call:
+
+```cpp
+// At global scope
+AM_STATIC_LINK_PLUGIN(VorbisCodec)
+
+// Before the initialization of the engine
+Engine::RegisterStaticPlugins();
+```
+
+### Official plugins
+
+| Plugin | Library | Identifier |
+| ------ | ------- | ---------- |
+| [FLAC codec](https://github.com/AmplitudeAudio/plugin-flac) | `AmplitudeCodecFlac` | `FlacCodec` |
+| [Vorbis/OGG codec](https://github.com/AmplitudeAudio/plugin-vorbis) | `AmplitudeCodecVorbis` | `VorbisCodec` |
+| [libsamplerate resampler](https://github.com/AmplitudeAudio/plugin-libsamplerate) | `AmplitudeLibsamplerateResampler` | `LibsamplerateResampler` |
+
+### Creating a plugin
+
+A plugin describes itself with one `PluginDescriptor`, defined with the `AM_DEFINE_PLUGIN` macro. The same source code gives a shared or a static plugin, according to how it is built:
+
+```cpp
+#include <SparkyStudios/Audio/Amplitude/Amplitude.h>
+
+using namespace SparkyStudios::Audio::Amplitude;
+
+static std::shared_ptr<MyCodec> gCodec = nullptr;
+
+static bool Register(const PluginHost* host)
+{
+  gCodec = Engine::RegisterExtension<MyCodec>();
+  return true;
+}
+
+static bool Unregister(const PluginHost* host)
+{
+  Engine::UnregisterExtension(gCodec);
+  return true;
+}
+
+static constexpr PluginDescriptor kDescriptor = {
+  .abiVersion = AM_PLUGIN_ABI_VERSION,
+  .structSize = sizeof(PluginDescriptor),
+  .name = "My Codec",
+  .version = "1.0.0",
+  .Register = Register,
+  .Unregister = Unregister,
+};
+
+AM_DEFINE_PLUGIN(MyCodec, kDescriptor)
+```
+
+Read the [Plugin Architecture](../deep-dive/plugin-architecture.md) page to learn how plugins work. Build yours with the `AM_BUILDSYSTEM_BUILDING_PLUGIN` definition, and with `AM_BUILDSYSTEM_STATIC_PLUGIN` too for a static plugin. The [plugin template](https://github.com/AmplitudeAudio/plugin-template) has everything set up for you.
+
+!!! warning
+    The engine refuses the plugins built for another version of the plugin interface (`AM_PLUGIN_ABI_VERSION`). Plugins made before the version 1.0.0 of the SDK must be ported to the descriptor and rebuilt.
 
 ## Amplitude Engine
 
@@ -162,7 +240,7 @@ using namespace SparkyStudios::Audio::Amplitude;
 class MyLogger : public Logger
 {
 protected:
-  void Log(LogMessageLevel level, const char* file, int line, const AmString& message) override
+  void Log(eLogMessageLevel level, const char* file, int line, const AmString& message) override
   {
     // Write the log message where you want here, maybe a file, or a network buffer
   }
@@ -193,13 +271,13 @@ int main(int argc, char* argv[])
   while (!amEngine->TryFinalizeOpenFileSystem()) // While the file system is still opening
       Thread::Sleep(1); // Wait for the file system to open
 
-  // Register all the default plugins shipped with the engine
+  // Register all the default extensions shipped with the engine
   Engine::RegisterDefaultExtensions();
 
   // The path is relative to the working directory, which is usually the same path as the executable.
   Engine::AddPluginSearchPath(AM_OS_STRING("./my_project/plugins"));
 
-  Engine::LoadPlugin(AM_OS_STRING("vorbis_plugin")); // Official plugin for Vorbis/OGG codec
+  Engine::LoadPlugin(AM_OS_STRING("AmplitudeCodecVorbis")); // Official plugin for Vorbis/OGG codec
   Engine::LoadPlugin(AM_OS_STRING("MyCustomPlugin")); // Any other awesome plugin you will build
 
   // The path to the configuration file is relative to the base path of the file system
@@ -221,6 +299,9 @@ int main(int argc, char* argv[])
 
   // Destroy the Amplitude engine instance
   Engine::DestroyInstance();
+
+  // Release the file system: the memory manager allocated it
+  fs.reset();
 
   // Deinitialize the memory manager
   MemoryManager::Deinitialize();

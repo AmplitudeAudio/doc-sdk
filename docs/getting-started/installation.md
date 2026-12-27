@@ -8,8 +8,29 @@ Follow these steps to install Amplitude Audio SDK from official releases or by b
 
 ## Download from releases
 
-!!! warning
-    Amplitude Audio SDK is still in beta, so no official release is available yet. Please follow the **[Build the SDK from sources](#build-from-sources)** process instead, or grab a binary from the [nightly builds](#nightly-builds) to quickly get started.
+Download the archive of your platform from the [GitHub releases](https://github.com/AmplitudeAudio/sdk/releases), and extract it anywhere on your machine. Then follow the [last step](#install-the-sdk).
+
+## Use the xmake package
+
+Projects built with [xmake](https://xmake.io) don't need to install the SDK. xmake downloads and builds it from the Amplitude package repository:
+
+```lua
+add_repositories("amplitude-audio https://github.com/AmplitudeAudio/repo-xmake.git")
+add_requires("amplitudeaudiosdk", { configs = { shared = true } })
+
+target("game")
+  set_kind("binary")
+  set_languages("c++20")
+  add_files("src/*.cpp")
+  add_packages("amplitudeaudiosdk")
+```
+
+Read the [XMake Setup](../integration/xmake-setup.md) guide to learn more.
+
+The official plugins are available as `amplitude-plugin-flac`, `amplitude-plugin-vorbis`, and `amplitude-plugin-libsamplerate`. Use the same `shared` value for the SDK and its plugins. The libraries are static when you do not set it.
+
+!!! note
+    On Windows, the SDK uses the `MD` runtime. Add `set_runtimes("MD")` to your project, and `runtimes = "MD"` to the `configs` of the package, even in debug mode.
 
 ## Nightly builds
 
@@ -20,46 +41,38 @@ You have access to nightly builds through [GitHub Actions](https://github.com/Am
 !!! warning Caution
     If you are facing issues during installation, we encourage you to [join our Discord server](https://discord.gg/QR2uBpzJ5f) and ask for support.
 
-To build Amplitude from sources, you first need to install some dependencies:
+To build Amplitude from sources, you will need:
 
-- [XMake](https://xmake.io) - XMake is a simple and fast cross-platform build system based on Lua.
-- [flatc](https://google.github.io/flatbuffers/) (optional) - `flatc` is the compiler of the Flatbuffers serialization format used by Amplitude to generate assets. This is only needed at build time if you are going to compile Amplitude with the bundled samples.
+- [XMake](https://xmake.io) 3.0.4 or later - The cross-platform build system used by the SDK. It also downloads and builds the libraries on which Amplitude depends, including the [flatc](https://google.github.io/flatbuffers/) compiler.
+- A C++20 compiler.
 
-Once you have installed dependencies you can clone the repository from GitHub using `git` as follows:
+If you compile your Amplitude projects with a separate installation of `flatc`, install the version 26.12.11, the one the SDK requires. If XMake does not find that version, update its package list with `xmake repo -u`.
+
+Once you have installed them you can clone the repository from GitHub using `git`, and build the SDK:
 
 ```bash
 git clone https://github.com/AmplitudeAudio/sdk.git
-```
-
-This will create a directory named `sdk` at the location you cloned the repository. Enter that directory and use XMake to generate build files for your system:
-
-```bash
 cd sdk
-xmake f
+xmake f -m release
+xmake build
 ```
+
+Use `-m debug` instead of `-m release` to get the debug libraries, whose names have the `_d` suffix.
 
 ??? note "Build with samples"
-    You can optionally build the SDK with the bundled samples. Note that by enabling the samples, the sources will depend on `SDL2`, which will be automatically fetched for you.
-
-    To enable the samples, add `--build_samples=y` to the previous XMake command.
-
-Once the generation is done, you can build the SDK with the following command:
-
-```bash
-xmake b
-```
+    You can optionally build the SDK with the provided samples, by adding `--build_samples=y` to the `xmake f` command. The samples depend on `SDL2`, which will be automatically fetched by xmake for you.
 
 And then deploy it with:
 
 ```bash
-xmake i -o sdk
+xmake install -o sdk
 ```
 
-This will deploy the SDK in the same folder as the sources, in the `sdk` directory. You can change the output directory with the `-o` option.
+This installs the SDK in the `sdk` directory. You can install the release and the debug builds in the same directory.
 
 ## Install the SDK
 
-Once you have a copy of the SDK, to install it you need to add a `AM_SDK_PATH` environment variable in your system. That environment variable should point to the path of the output directory used when deploying the SDK.
+Once you have a copy of the SDK, to install it you just need to add a `AM_SDK_PATH` environment variable in your system, that points to the path of the `sdk` directory you have extracted or installed.
 
 !!! info
     By installing the SDK through [Amplitude Studio](https://studio.amplitudeaudiosdk.com), the environment variable will be automatically set.

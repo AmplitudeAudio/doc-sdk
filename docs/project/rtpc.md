@@ -77,11 +77,11 @@ Settings for the fade transition to apply when RTPC value is decreased. The valu
     "enabled": true,
     "fade_attack": {
       "duration": 1000,
-      "fader": "ExponentialSmooth"
+      "fader": "Exponential"
     },
     "fade_release": {
       "duration": 1000,
-      "fader": "ExponentialSmooth"
+      "fader": "Exponential"
     }
   }
 }

@@ -179,9 +179,10 @@ From those categories, we have the following list of sound objects:
 
 - [Sound]: The most basic sound object. A Sound is a **standalone sound object**, then, it is directly linked to a
 Codec, and it is responsible to load and stream sound data.
-- [Collection]: A Collection is a **container sound object**, and is, like its name says, a collection of Sounds. The
-Collection has the particularity to pick and play a single Sound through its _scheduler_ each time it receives a play
-request. A Collection cannot play more than one Sound at the same time.
+- [Collection]: A Collection is a **container sound object**, and is, like its name says, a collection of Sounds. Each
+time it receives a play request, the Collection picks the Sound to play through its _scheduler_. According to its
+[play mode](../project/collection.md), it plays a single Sound, or all of them one after the other. A Collection does not
+play more than one Sound at the same time.
 - [SwitchContainer]: A SwitchContainer is a **container sound object** which contains Sounds or Collections. It mixes
 and plays contained sound objects according to [SwitchState]s. Sound objects registered inside a switch container for a
 specific switch state are played only when this switch state is active. Unlike collections, switch containers can play
@@ -206,12 +207,19 @@ too many sound objects are playing simultaneously. This is the reason behind the
 The active channels are the channels that are actually playing and rendering audio, while the virtual channels are also
 playing audio but are not rendering it and are only used to track low-priority sounds which are still playing.
 
+The [priority](../project/sound-object.md#priority) of the sound objects always comes first: a sound object never takes the
+place of another one with a higher priority. Between two sound objects of the same priority, the loudest one at the
+position of the listener is kept.
+
 When requesting to play a sound object:
 
 1. The Engine will pick a channel in the list of free active channels.
 2. If there is no free channel, the Engine will pick a channel in the list of free virtual channels.
 3. If there is still no free channel, the Engine will drop the least important sound object.
 4. If the sound object to play is actually the one with the lowest priority, it will not be played.
+
+!!! note
+    Only sounds are tracked by the virtual channels. When a collection or a switch container loses its active channel, it stops.
 
 ## Sound Instances
 
@@ -270,11 +278,26 @@ plugins and register them into the engine.
 
 Pipelines are created using [pipeline assets](../project/pipeline.md), and registered through the [engine configuration file](../project/engine-config.md).
 
+### Output Stage
+
+Once every layer is mixed, Amplimix applies a last stage to the final mix before giving it to the driver:
+
+- **Limiter**: when the mix goes above full scale, the gain of all the output channels is lowered together so the audio
+device never clips, then recovers smoothly. A mix which never goes above full scale is not modified. The limiter is a
+safety net: a mix which often reaches it should be lowered using [buses](#buses). It does not replace the `Limiter` node,
+which you can add to a [pipeline](../project/pipeline.md) to limit each sound before the mix.
+- **Pause fade**: pausing or resuming the engine fades the output over a few milliseconds instead of cutting it.
+- **Format conversion**: the mix, always rendered in 32-bit floating-point numbers, is converted to the
+[output format](../project/engine-config.md#format) requested in the engine configuration.
+
+The after-mix callback receives the mix before this stage.
+
 ## Audio Drivers
 
-The [Driver] is used to render the audio data on the device. It should assume the entire responsibility to convert the
-input data (the processed data from Amplimix) to the output format required by the device. That output format includes
-the number of channels, the sample rate, the sample format, and the number of samples per output.
+The [Driver] is used to render the audio data on the device. Amplimix gives it the audio in the format requested in the
+[engine configuration](../project/engine-config.md#output). When the device needs another format, the driver converts the
+audio. That format includes the number of channels, the sample rate, the sample format, and the number of samples per
+output.
 
 The default driver provided by Amplitude is built on top of the [MiniAudio](https://miniaud.io) library and allows Amplitude to run on
 all available platforms.
@@ -284,10 +307,11 @@ all available platforms.
 The audio Device renders audio. Amplitude has a copy of the current audio device description in the [DeviceDescription]
 stored in Amplimix. The device description gives the user-requested audio format (copied from configuration files) and
 the actual audio format that the device is expecting. It's to the [Driver] implementation to fill the device description
-in Amplimix with the obtained values from the audio device.
+in Amplimix with the obtained values from the audio device, using `Amplimix::UpdateDevice()`.
 
-Amplimix will process the audio using the user-requested format and let to the driver the responsibility to convert the
-data to the device audio format.
+Amplimix mixes the audio in 32-bit floating-point numbers, with the user-requested sample rate and channels, then gives it
+in the user-requested format to the driver, through `Amplimix::MixInterleaved()`. Read the
+[Custom Driver](../tutorials/custom-driver.md) tutorial to write your own driver.
 
 [SwitchState]: ../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_switch.md
 [RTPC]: ../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_rtpc.md

@@ -128,7 +128,7 @@ An example of a simple attenuation model with a box shape may be:
           "x": 40,
           "y": 0
         },
-        "fader": "ExponentialSmooth"
+        "fader": "Exponential"
       }
     ]
   }

@@ -104,11 +104,16 @@ A [listener](../integration/managing-game-objects.md#listeners) represents the p
 // Create a listener (ID must be unique)
 Listener listener = amEngine->AddListener(1);
 listener.SetLocation({ 0.0f, 0.0f, 0.0f });
-listener.SetOrientation(Orientation({ 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f }));
+
+// Look forward (+Y), with the head up (+Z)
+listener.SetOrientation(Orientation({ 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }));
 
 // Set it as the default listener
 amEngine->SetDefaultListener(&listener);
 ```
+
+!!! note
+    Amplitude uses a right-handed coordinate system with Z up. See [Coordinate Systems](../deep-dive/concepts.md#coordinate-systems) to convert the vectors of your game.
 
 ## Step 7: Play a Sound
 
@@ -117,7 +122,9 @@ You can play a sound by name, by ID, or by handle:
 ```cpp
 // Play by name (simplest, but requires an internal lookup)
 Channel channel = amEngine->Play("my_sound");
+```
 
+```cpp
 // Play by handle (faster for frequently played sounds)
 SoundHandle handle = amEngine->GetSoundHandle("my_sound");
 Channel channel = amEngine->Play(handle);
@@ -151,7 +158,7 @@ while (running)
 {
     // ... update game logic, physics, positions ...
 
-    // Advance the audio engine (delta is in seconds)
+    // Advance the audio engine (the delta is in milliseconds)
     amEngine->AdvanceFrame(deltaTime);
 }
 ```
@@ -177,9 +184,15 @@ Engine::UnregisterDefaultExtensions();
 // Destroy the engine singleton
 Engine::DestroyInstance();
 
+// Release your own reference to the file system
+fileSystem.reset();
+
 // Deinitialize the memory manager (must be last)
 MemoryManager::Deinitialize();
 ```
+
+!!! warning
+    Release everything the memory manager allocated before you deinitialize it, or your game crashes when it exits. This is why the file system, made with `AmSharedPtr`, is reset first.
 
 ## Complete Example
 
@@ -229,19 +242,19 @@ int main(int argc, char* argv[])
     // --- Listener ---
     Listener listener = amEngine->AddListener(1);
     listener.SetLocation({ 0.0f, 0.0f, 0.0f });
-    listener.SetOrientation(Orientation({ 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f }));
+    listener.SetOrientation(Orientation({ 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }));
     amEngine->SetDefaultListener(&listener);
 
     // --- Play a sound ---
     Channel channel = amEngine->Play("my_sound");
 
     // --- Game loop ---
-    constexpr AmTime kFrameRate = 1.0 / 60.0;
+    constexpr AmTime kFrameTime = kAmSecond / 60.0; // In milliseconds
 
     for (int frame = 0; frame < 300; ++frame) // Run for ~5 seconds at 60 FPS
     {
-        amEngine->AdvanceFrame(kFrameRate);
-        Thread::Sleep(static_cast<AmInt32>(kFrameRate * kAmSecond));
+        amEngine->AdvanceFrame(kFrameTime);
+        Thread::Sleep(static_cast<AmInt32>(kFrameTime));
     }
 
     // --- Shutdown ---
@@ -256,6 +269,7 @@ int main(int argc, char* argv[])
     Engine::UnregisterDefaultExtensions();
     Engine::DestroyInstance();
 
+    fileSystem.reset();
     MemoryManager::Deinitialize();
 
     return 0;

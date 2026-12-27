@@ -14,7 +14,7 @@ Amplitude includes three built-in codecs. Additional codecs are available via pl
 |-------|-----------|----------|----------|-----------|-------------|
 | **WAV** | `.wav` | ✅ | ✅ | ✅ | PCM and IEEE float formats via dr_wav |
 | **MP3** | `.mp3` | ✅ | ❌ | ✅ | MPEG-1/2 Audio Layer III via dr_mp3 |
-| **AMS** | `.ams` | ✅ | ✅ | ✅ | Amplitude's custom ADPCM compression |
+| **AMS** | `.ams` | ✅ | ✅ | ✅ | ADPCM compression, for mono and stereo sounds |
 
 ## WAV Codec
 
@@ -97,6 +97,7 @@ amac -e input.wav output.ams
 - The AMS codec uses a look-ahead buffer and optional noise shaping for improved quality.
 - Block size is configurable at encode time.
 - Supports both loading and streaming.
+- The sound must be mono or stereo.
 
 ### Usage
 
@@ -118,21 +119,22 @@ Additional codecs are available as plugins:
 | Vorbis | OGG Vorbis | [plugin-vorbis](https://github.com/AmplitudeAudio/plugin-vorbis) |
 | FLAC | FLAC | [plugin-flac](https://github.com/AmplitudeAudio/plugin-flac) |
 
-Plugin codecs are loaded dynamically at runtime:
+Load them before initializing the engine, or [link them statically](../integration/dynamic-plugins.md#link-static-plugins):
 
 ```cpp
-Engine::LoadPlugin(AM_OS_STRING("vorbis_plugin"));
+Engine::LoadPlugin(AM_OS_STRING("AmplitudeCodecVorbis"));
+Engine::LoadPlugin(AM_OS_STRING("AmplitudeCodecFlac"));
 ```
 
 ## Codec Selection at Runtime
 
-When loading a sound file, Amplitude automatically selects the appropriate codec based on the file extension and the `CanHandleFile()` check:
+When loading a sound file, Amplitude asks each registered codec if it can read it:
 
-1. The engine queries each registered codec's `CanHandleFile()` method.
+1. The engine calls the `CanHandleFile()` method of each codec, in the alphabetical order of their names.
 2. The first codec that returns `true` handles the file.
-3. If no codec matches, the load fails with `eErrorCode_FileLoadFailed`.
+3. If no codec matches, the sound fails to load, and the error is logged.
 
-Registration order matters if multiple codecs claim the same extension. Register your custom codecs after the built-in ones if you want to override behavior.
+The built-in codecs recognize a file by its **content**. Its extension doesn't matter.
 
 ## Memory Pools
 
@@ -143,7 +145,7 @@ All codec allocations use the `eMemoryPoolKind_Codec` memory pool:
 void* buffer = ampoolmalloc(eMemoryPoolKind_Codec, size);
 ```
 
-This allows the engine to track codec memory usage and enforce budgets in future versions.
+This allows the engine to track codec memory usage.
 
 ## Next Steps
 

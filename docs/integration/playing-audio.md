@@ -51,14 +51,14 @@ To play an audio, you need either its name, its ID, or a [handle](#handles) to i
 
 ```cpp
 // Using the name
-Channel sound = amEngine->Play("dialogue_01");
+Channel channel1 = amEngine->Play("dialogue_01");
 
 // Using the ID
-Channel sound = amEngine->Play(1234);
+Channel channel2 = amEngine->Play(1234);
 
 // Using a handle
 SoundHandle handle = amEngine->GetSoundHandle(1234); // or amEngine->GetSoundHandle("dialogue_01")
-Channel sound = amEngine->Play(handle);
+Channel channel3 = amEngine->Play(handle);
 ```
 
 !!! tip
@@ -68,13 +68,13 @@ For sound sources configured with [Position spatialization](../project/sound-obj
 
 ```cpp
 // Play a sound source at a given position
-Channel sound = amEngine->Play("voice_01", AM_V3(10, 20, 30));
+Channel sound = amEngine->Play("voice_01", AmVector3{ 10, 20, 30 });
 ```
 
 The given position can be updated later in realtime using the [Channel API](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel.md).
 
 !!! note
-    For sound sources configured with any other spatialization other than `Position`, you should use an `Entity` to play them. Read the [Managing Game Objects](./managing-game-objects.md#entities) documentation to learn more.
+    For sound sources configured with any other spatialization other than `Position`, you should use an `Entity` to play them. Read the [Managing Game Objects](./managing-game-objects.md#entities) documentation to learn more. A sound source using the `HRTF` spatialization and played at a location without an `Entity` is still attenuated with the distance, but it has no orientation.
 
 When you obtain a Channel for a sound object, it's recommended to check if the returned Channel is valid before using it.
 
@@ -88,7 +88,7 @@ if (!sound.Valid())
 ```
 
 !!! info
-    Amplitude may return an invalid Channel when the maximum number of channels is exceeded, or the requested sound object was not found in any loaded sound bank.
+    Amplitude may return an invalid Channel when the maximum number of channels is exceeded, or the requested sound object was not found in any loaded sound bank. Calling the methods of an invalid Channel is safe: they do nothing, and the channel is reported as stopped.
 
 Using a Channel, you can manage the playback state and other sound object properties:
 
@@ -115,6 +115,9 @@ channel.SetLocation(newLocation);
 eChannelPlaybackState state = channel.GetPlaybackState(); // eChannelPlaybackState_Playing, _Paused, _Stopped, _FadingIn, _FadingOut, _SwitchingState, or _Pending
 ```
 
+!!! note
+    A sound object starts on the frame following the call to `Play()`. You can already control its Channel in the meantime: a sound object stopped before it starts is never heard, and a sound object paused before it starts will start from the beginning when resumed.
+
 !!! tip "API Reference available"
     Check out the [API Reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel.md) to see the complete list of methods you can use with a Channel.
 
@@ -127,8 +130,11 @@ A Channel can report and change its own playback position, and align playback ac
 AmTime position = channel.GetPlaybackPosition();
 
 // Seek to a new position, in milliseconds
-channel.SetPlaybackPosition(5000.0);
+if (!channel.SetPlaybackPosition(5000.0))
+    amLogWarning("The channel can't seek");
 ```
+
+A Channel can't seek in the frame it was played, when it is virtual, when it plays several sounds at once, or when its [instances](#multi-position-channels) have their own positions.
 
 `Stop()`, `Pause()`, `Resume()`, and `SetPlaybackPosition()` each have an overload that takes a `clock` parameter instead of acting immediately: the action is scheduled to take effect at that exact frame of [`Engine::GetAudioClock()`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_engine.md#public-functions), rather than on whichever frame the game thread happens to call it from.
 
@@ -141,12 +147,14 @@ channel.SetPlaybackPosition(0.0, clock);
 channel.Stop(kMinFadeDuration, clock);
 ```
 
-A freshly played channel can also be scheduled to start at an exact clock frame, as long as it hasn't started rendering yet:
+A freshly played channel can also be scheduled to start at an exact clock frame. Call `ScheduleStart()` in the same frame as `Play()`:
 
 ```cpp
 Channel sound = amEngine->Play("countdown_beep");
 sound.ScheduleStart(amEngine->GetAudioClock() + amEngine->GetAudioClockRate()); // Starts in exactly one second.
 ```
+
+The clock counts the frames rendered by the mixer: it does not advance while the engine is paused. A virtual channel ignores the time of a scheduled resume, and resumes at once.
 
 ## Playback Events
 
@@ -223,7 +231,7 @@ Each `ChannelInstance` has its own location, and can override the orientation, o
 
 ```cpp
 // Give this instance its own orientation instead of following the entity's
-instance.SetOrientation(Orientation({ 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f }));
+instance.SetOrientation(Orientation({ 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }));
 
 // Give it its own obstruction and occlusion, independent of the entity
 instance.SetObstruction(0.3f);
@@ -243,7 +251,7 @@ instance.SetWeight(0.5f);
 ```
 
 !!! info
-    In `Blended` mode, obstruction, occlusion, and room are averaged across every instance, weighted by how much each one contributes to what the listener actually hears. In `Separate` mode, each instance is rendered — and so obstructed, occluded, and roomed — on its own.
+    In `Blended` mode, obstruction, occlusion, and room are averaged across every instance, weighted by how much each one contributes to what the listener actually hears. In `Separate` mode, each instance is rendered — and so obstructed, occluded, and roomed — on its own, up to [`max_instance_pipelines`](../project/engine-config.md#max_instance_pipelines) instances. The [Doppler effect](../project/engine-config.md#doppler_factor) does not apply to multi-position channels.
 
 !!! tip "API Reference available"
     Check out the [Channel](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel.md) and [ChannelInstance](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_channel_instance.md) API references for the complete list of methods.

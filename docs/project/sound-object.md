@@ -54,7 +54,12 @@ This property stores the `id` of a bus object, on which this sound should be pla
 
 `RtpcCompatibleValue` `required`
 
-This property affects how the engine will prioritize this sound object relative to all others. When the engine is out of active channels, sound objects with low priority are muted when a play request is made with a sound object with higher priority. The value of this property should match the schema of an [RtpcCompatibleValue] object.
+This property affects how the engine will prioritize this sound object relative to all others. When the engine is out of active channels, sound objects with low priority are muted when a play request is made with a sound object with higher priority. A sound object never takes the channel of another one with a higher priority, however quiet or far that one is. Between two sound objects with the same priority, the quietest one loses its channel: the engine compares their current gains, multiplied by the gain their [attenuation](./attenuation-model.md) gives for their distance to the listener. The distance only counts for spatialized sound objects, changes of less than 10% are ignored, and the shape of the attenuation zone does not matter.
+
+!!! tip
+    When a RTPC drives this value, prefer a few steps to a continuous curve. Two sound objects whose priorities keep crossing each other take the channel of each other every time.
+
+The value of this property should match the schema of an [RtpcCompatibleValue] object.
 
 ## spatialization
 
@@ -86,6 +91,8 @@ With the `scope` property, you can control how the playback data is shared betwe
 | 0   | World  | All sound instances will be treated as one object, so they will share the same sound data.                           |
 | 1   | Entity | Each sound instance will be treated as one object per entity, and will only share sound data within the same entity. |
 
+With the `Entity` scope, the sound object must be played on an [entity](../integration/managing-game-objects.md#entities), and follows it. Only these sound objects hear the [rooms](../integration/managing-game-objects.md#rooms).
+
 ## fader
 
 `string` `required`
@@ -97,11 +104,18 @@ The `fader` property can be used to specify the fading animation to apply when t
 - `EaseIn`
 - `EaseInOut`
 - `EaseOut`
+- `Exponential`
 - `Linear`
 - `SCurveSmooth`
 - `SCurveSharp`
 
 !!! info
     You can create more faders as you wish and register them in the engine as plugins. Refer to the [Custom Fader](../tutorials/custom-fader.md) guide to learn more.
+
+## tags
+
+`string[]` `optional`
+
+A list of names of your choice. The engine does not use them, but the pipeline nodes added by plugins can read them.
 
 [RtpcCompatibleValue]: ./api.md#rtpc-compatible-value

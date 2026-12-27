@@ -4,7 +4,7 @@ description: Reference for the Amplitude Media Stream (AMS) ADPCM compression fo
 diataxis: reference
 ---
 
-The AMS (Amplitude Media Stream) codec is Amplitude's custom audio compression format. It provides a good balance between compression ratio, decode speed, and audio quality for game sound effects and music.
+The AMS (Amplitude Media Stream) codec is Amplitude's audio compression format, based on ADPCM. It provides a good balance between compression ratio, decode speed, and audio quality for game sound effects and music.
 
 ## Overview
 
@@ -15,6 +15,7 @@ The AMS (Amplitude Media Stream) codec is Amplitude's custom audio compression f
 | **Decode speed** | Very fast (single multiply-accumulate per sample) |
 | **Seeking** | Sample-accurate |
 | **Bit depth** | 16-bit equivalent |
+| **Channels** | Mono or stereo |
 
 ## Encoding
 
@@ -47,7 +48,7 @@ See the [`amac` reference](cli-tools.md#amac) for the full flag list.
 
 ## Decoding
 
-The AMS decoder is included in Amplitude by default. It is automatically selected for files with the `.ams` extension.
+The AMS decoder is included in Amplitude by default. It is automatically selected from the content of the file.
 
 ```json
 {
@@ -59,42 +60,34 @@ The AMS decoder is included in Amplitude by default. It is automatically selecte
 
 ## File Format
 
-The AMS file format consists of:
+An AMS file is a RIFF/WAVE file whose audio is compressed with IMA ADPCM. All the values are in little-endian:
 
 ```
-AMS Header
-├── Magic number (4 bytes): "AMS\0"
-├── Version (2 bytes)
-├── Sample rate (4 bytes)
-├── Channels (2 bytes)
-├── Bits per sample (2 bytes)
-├── Total frames (8 bytes)
-├── Block size (4 bytes)
-├── Look-ahead (4 bytes)
-│
-ADPCM Blocks
-├── Block 1: predictor state + compressed samples
-├── Block 2: predictor state + compressed samples
-├── ...
+RIFF header ("RIFF", size, "WAVE")
+├── "fmt " chunk
+│   ├── Format tag: 0x11 (IMA ADPCM)
+│   ├── Channels (1 or 2), sample rate, bytes per second
+│   ├── Block size, bits per sample (4)
+│   └── Samples per block
+├── "fact" chunk (optional)
+│   └── Total number of frames
+└── "data" chunk
+    ├── Block 1: predictor state + compressed samples
+    ├── Block 2: predictor state + compressed samples
+    └── ...
 ```
 
-Each block starts with a fresh predictor state, allowing sample-accurate seeking to any block boundary.
+Each block starts with a fresh predictor state, so the decoder can start from any of them. To seek, it goes to the start of the block, then skips the frames before the requested one.
 
 ## Performance
 
-| Operation | Relative Cost |
-|-----------|---------------|
-| AMS decode | ~1.5× faster than MP3 decode |
-| AMS decode | ~10× faster than Vorbis decode |
-| AMS encode | ~5× faster than Vorbis encode |
-
-The decode speed makes AMS ideal for games with many simultaneous sounds or tight CPU budgets.
+Decoding takes a few additions and table lookups per sample, which is much less work than MP3 or Vorbis. This makes AMS ideal for games with many simultaneous sounds or tight CPU budgets.
 
 ## Quality
 
 AMS is a lossy format. The quality is comparable to:
 
-- **IMA ADPCM** (similar algorithm, but AMS uses improved prediction)
+- **IMA ADPCM** made by other encoders: the format is the same, but `amac` looks ahead to choose better values
 - **Low-bitrate MP3** (~96–128 kbps for music)
 
 AMS is **not** suitable for:

@@ -45,12 +45,11 @@ Create a header file for your custom fader:
 
 using namespace SparkyStudios::Audio::Amplitude;
 
-// Control points for a bounce curve:
-// The curve shoots past the target (y > 1) at around 40% progress,
-// then settles back to 1.0 at 100%.
+// The curve goes 10% above the target after a bit more than half of the duration,
+// then settles back to it.
 constexpr BezierCurveControlPoints gBounceFaderCurveControlPoints = {
-    0.30f, 1.20f,  // First control point: overshoots to 120% at 30% time
-    0.65f, 0.90f   // Second control point: dips to 90% at 65% time
+    0.34f, 1.56f, // First control point: y above 1 makes the curve overshoot
+    0.64f, 1.00f  // Second control point: settles smoothly on the target
 };
 
 class BounceFaderInstance final : public FaderInstance
@@ -93,6 +92,9 @@ int main(int argc, char* argv[])
 {
     // ... initialize memory manager, file system, etc.
 
+    // Register built-in extensions
+    Engine::RegisterDefaultExtensions();
+
     // Register the custom fader
     Fader::Register(std::make_shared<BounceFader>());
 
@@ -106,7 +108,7 @@ int main(int argc, char* argv[])
 
 ## Step 3: Use the Fader in a Project Asset
 
-Create a sound object or bus asset that references your custom fader:
+Create a sound object or bus asset that references your custom fader. This is an excerpt of a [sound](../project/sound.md):
 
 ```json
 {
@@ -114,22 +116,30 @@ Create a sound object or bus asset that references your custom fader:
   "name": "explosion",
   "path": "sounds/explosion.wav",
   "fader": "Bounce",
-  "gain": 1.0
+  "gain": {
+    "kind": "Static",
+    "value": 1.0
+  }
 }
 ```
 
-Or assign it to a bus for ducking transitions:
+Or assign it to a bus for ducking transitions, in the [buses file](../project/buses-config.md):
 
 ```json
 {
-  "id": 1,
-  "name": "master",
-  "gain": 1.0,
-  "child_buses": [
+  "buses": [
+    {
+      "id": 1,
+      "name": "master",
+      "gain": 1.0,
+      "fader": "Linear",
+      "child_buses": [2, 3]
+    },
     {
       "id": 2,
       "name": "sfx",
       "gain": 1.0,
+      "fader": "Linear",
       "duck_buses": [
         {
           "id": 3,
@@ -148,13 +158,17 @@ Or assign it to a bus for ducking transitions:
     {
       "id": 3,
       "name": "voices",
-      "gain": 1.0
+      "gain": 1.0,
+      "fader": "Linear"
     }
   ]
 }
 ```
 
 When the engine applies the fader, it will use your custom bounce curve instead of a linear or ease transition.
+
+!!! warning
+    A curve which goes past its target suits a transition between two audible gains, like ducking. When it fades a sound out, the gain goes below `0` before the end: the sound comes back for a moment, with its phase inverted.
 
 ## Understanding Bézier Curves
 
@@ -171,7 +185,7 @@ Amplitude faders are powered by cubic Bézier curves with fixed endpoints:
          ● (1, 1)  ← fixed end
 ```
 
-The `y` coordinate of each control point determines the output value at that point in time. Values greater than `1.0` cause overshoot; values less than `1.0` cause undershoot.
+The `y` coordinate of each control point determines the output value at that point in time. A value well above `1.0` makes the curve go past the target before it comes back. A value below `0.0` makes it start in the opposite direction.
 
 ### Built-in Fader Curves
 
@@ -179,14 +193,15 @@ Amplitude ships with several built-in faders. You can use their control points a
 
 | Fader | Control Points `(x1, y1, x2, y2)` | Description |
 |-------|-----------------------------------|-------------|
-| **Constant** | `(0, 0, 0, 0)` | No transition; instant change. |
+| **Constant** | `(0, 0, 0, 0)` | Stays at the start value, then jumps to the end value once the duration has elapsed. |
 | **Linear** | `(0, 0, 1, 1)` | Straight line from start to end. |
 | **Ease** | `(0.25, 0.1, 0.25, 1.0)` | Smooth start and end (default CSS ease). |
 | **EaseIn** | `(0.42, 0, 1.0, 1.0)` | Slow start, fast end. |
 | **EaseOut** | `(0, 0, 0.58, 1.0)` | Fast start, slow end. |
 | **EaseInOut** | `(0.42, 0, 0.58, 1.0)` | Slow start and end, fast middle. |
-| **Exponential** | `(0.9, 0.05, 0.95, 0.95)` | Sharp exponential curve. |
-| **SCurve** | `(0.4, 0.0, 0.6, 1.0)` | S-shaped sigmoid curve. |
+| **Exponential** | `(1.0, 0, 1.0, 1.0)` | Very slow start, sharp end. |
+| **SCurveSmooth** | `(0.64, 0, 0.36, 1.0)` | S-shaped curve. |
+| **SCurveSharp** | `(0.9, 0, 0.1, 1.0)` | S-shaped curve, with a steeper middle. |
 
 ## When to Use Custom Faders
 
@@ -194,19 +209,21 @@ Custom faders are useful when you want audio transitions to match your game's fe
 
 - **Overshoot faders**: Great for cartoon-style impacts or bouncy UI sounds.
 - **Slow-attack faders**: Perfect for ambient music crossfades.
-- **Stepped faders**: Simulate discrete volume steps for retro aesthetics.
+- **Stepped faders**: Simulate discrete volume steps for retro aesthetics. Override `GetFromPercentage()` in your `FaderInstance`, as a Bézier curve has no steps. The audio thread calls it too: do not lock, allocate memory or log there.
 - **Asymmetric faders**: Fast attack, slow release for reverb tails.
 
 ## Runtime Behavior
 
-When a fader is triggered (e.g., a bus starts ducking, a sound stops, or an RTPC value changes), the engine:
+The engine creates a `FaderInstance` from the registered `Fader` for each object which needs one, and gives it the values to go between with `Set()`. Then, it depends on the transition:
 
-1. Creates a `FaderInstance` from the registered `Fader` factory.
-2. Calls `Set(from, to, duration)` to configure the transition.
-3. Calls `Start(time)` to begin the fade.
-4. Each frame, calls `GetFromTime(currentTime)` to get the interpolated value.
+| Transition | Method | Called by |
+|------------|--------|-----------|
+| Fade of a sound (play, pause, resume, stop, state of a switch container) | `GetFromPercentage()` | The audio thread |
+| Ducking of a bus | `GetFromPercentage()` | The game thread, in `AdvanceFrame()` |
+| Gain of a bus, value of an RTPC | `Start()`, then `GetFromTime()` with a time in milliseconds | The game thread, in `AdvanceFrame()` |
+| Part of a curve (attenuation, RTPC, obstruction, occlusion) | `GetFromPercentage()` | The thread which reads the curve |
 
-The fader instance is automatically destroyed when the transition completes or when the associated sound object is released.
+Buses and RTPCs keep their instances, and use them again for the next transitions.
 
 ## Next Steps
 

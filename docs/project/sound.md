@@ -27,13 +27,15 @@ For sounds with more than one channel, `spread` sets the width of the sound's im
 - Omitting the property uses the native width of the asset's channel layout (60° for stereo, 220° for 5.1).
 - Ignored for mono assets, which have no image to spread.
 
+The value should match the schema of a [RtpcCompatibleValue] object.
+
 Use [`attenuation.spread_curve`](./attenuation-model.md#spread_curve) to shrink the spread as the listener gets farther away.
 
 ## stream
 
 `bool` `default: false`
 
-Whether this sound should be streamed from disk or entirely loaded into memory. This allows you to optimize the memory consumed by the engine. In general, sounds like background music or cinematic voices are streamed, and sound effects like gunfire or footsteps are loaded in memory. The choice can also be made to optimize the amount of time the engine will need to access/play the sound, as sounds loaded in memory play faster than streamed sounds.
+Whether this sound should be streamed from disk or entirely loaded into memory. This allows you to optimize the memory consumed by the engine. In general, sounds like background music or cinematic voices are streamed, and sound effects like gunfire or footsteps are loaded in memory. The choice can also be made to optimize the amount of time the engine will need to access/play the sound, as sounds loaded in memory play faster than streamed sounds. A sound that is not streamed is decoded when its file loads, and uses memory until its sound bank is unloaded: about 23 MB for each minute of a stereo sound at 48 kHz. Stream the long ones.
 
 ## loop
 

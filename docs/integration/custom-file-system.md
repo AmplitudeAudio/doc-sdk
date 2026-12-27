@@ -43,6 +43,7 @@ public:
     void Close() override;
     bool IsValid() const override;
     AmOsString GetPath() const override;
+    AmVoidPtr GetPtr() const override;
 
 private:
     AmOsString _url;
@@ -58,6 +59,11 @@ Implementation:
 // NetworkFile.cpp
 
 #include "NetworkFile.h"
+
+#include <cstring>
+
+// Your own network code
+std::vector<AmUInt8> DownloadFromNetwork(const AmOsString& url);
 
 NetworkFile::NetworkFile(const AmOsString& url)
     : _url(url)
@@ -126,6 +132,7 @@ bool NetworkFile::Eof() const
 void NetworkFile::Close()
 {
     _data.clear();
+    _position = 0;
     _valid = false;
 }
 
@@ -137,6 +144,12 @@ bool NetworkFile::IsValid() const
 AmOsString NetworkFile::GetPath() const
 {
     return _url;
+}
+
+AmVoidPtr NetworkFile::GetPtr() const
+{
+    // There is no native file handle
+    return nullptr;
 }
 ```
 
@@ -170,6 +183,40 @@ public:
 private:
     AmOsString _basePath;
 };
+```
+
+These methods show what the engine expects. The others depend on your storage, but `Exists()` must be right too: the engine calls it before it opens a sound or an AMIR file.
+
+```cpp
+// NetworkFileSystem.cpp
+
+#include "NetworkFileSystem.h"
+
+AmOsString NetworkFileSystem::ResolvePath(const AmOsString& path) const
+{
+    // The engine can give a path which is already resolved
+    return path.rfind(_basePath, 0) == 0 ? path : _basePath + path;
+}
+
+AmOsString NetworkFileSystem::Join(const std::vector<AmOsString>& parts) const
+{
+    AmOsString result;
+    for (const auto& part : parts)
+    {
+        if (!result.empty() && result.back() != AM_OS_STRING('/'))
+            result += AM_OS_STRING('/');
+
+        result += part;
+    }
+
+    return result;
+}
+
+std::shared_ptr<File> NetworkFileSystem::OpenFile(const AmOsString& path, eFileOpenMode mode) const
+{
+    // The engine checks IsValid() after it opens the file
+    return AmSharedPtr<NetworkFile, eMemoryPoolKind_IO>::Make(ResolvePath(path));
+}
 ```
 
 ## Step 3: Register the File System
@@ -227,7 +274,7 @@ Amplitude includes several built-in file system implementations:
 - **Support seeking**: Codecs need to seek for streaming and loop support.
 - **Use async initialization**: `StartOpenFileSystem()` / `TryFinalizeOpenFileSystem()` prevents frame hitches.
 - **Cache when possible**: Network and archive file systems benefit from aggressive caching.
-- **Thread safety**: `File::Read()` may be called from the audio thread during streaming. Ensure your implementation is thread-safe or copy data during `OpenFile()`.
+- **Thread safety**: `OpenFile()` is called from several threads at once: the game thread, the threads which load the sounds, and the streaming thread. A `File` is used by one thread at a time, but the data shared between files must be protected.
 
 ## Next Steps
 

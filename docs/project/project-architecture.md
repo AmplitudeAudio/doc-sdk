@@ -40,7 +40,7 @@ An Amplitude project should have a file (or files) where the different buses use
 You can only use one bus file per engine configuration, by setting its path in that engine configuration file. Learn more on how to configure buses in the [Buses Configuration](./buses-config.md) page.
 
 !!! info
-    At least one buses file is expected in an Amplitude project. If no file is specified in the engine settings, the default expected path is `./buses.json`. If the buses file is not found during the engine initialization, the library will throw an exception.
+    At least one buses file is expected in an Amplitude project. The [`buses_file`](./engine-config.md#buses_file) property of the engine configuration is required, and gives the path of the compiled file. If the engine cannot load it, `Initialize()` logs an error and returns `false`.
 
 ## attenuators/
 

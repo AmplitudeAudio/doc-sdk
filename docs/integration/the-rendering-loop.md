@@ -19,11 +19,14 @@ while (true)
 
   // ... Update Amplitude state ...
 
-  AmTime frameMs = kAmSecond / 60.0; // ~16.67 ms per frame at 60 FPS
-  amEngine->AdvanceFrame(frameMs); // Apply the engine state updates (delta in milliseconds)
-  Thread::Sleep(static_cast<AmInt32>(frameMs)); // Wait for the next frame to start
+  const AmTime delta = kAmSecond / 60.0; // The duration of a frame at 60 FPS (~16.67 ms), in milliseconds
+  amEngine->AdvanceFrame(delta); // Apply the engine state updates
+  Thread::Sleep(static_cast<AmInt32>(delta)); // Wait for the next frame to start
 }
 ```
+
+!!! warning
+    `AdvanceFrame()` takes the elapsed time in **milliseconds**. If your game engine gives it in seconds, multiply it by `kAmSecond`. Fades, delays, and the speeds used by the Doppler effect are wrong otherwise.
 
 In most cases, you will just need to place the `AdvanceFrame()` method somewhere in your game update procedure.
 
@@ -34,20 +37,21 @@ In most cases, you will just need to place the `AdvanceFrame()` method somewhere
 
 The `AdvanceFrame()` method is the heartbeat of the Amplitude engine. It updates the internal state of all audio systems in a specific order:
 
-1. **Execute Pending Callbacks** — Any callbacks scheduled for the next frame are executed
-2. **Cleanup Finished Sounds** — Completed sound playbacks are removed from the active list
-3. **Sort Rooms by Volume** — Rooms are ordered by size (largest first) for processing priority
-4. **Update RTPC Values** — All [Real-Time Parameter Control](../project/rtpc.md) values are updated based on elapsed time
-5. **Update Effects** — Effect parameters are refreshed
-6. **Update Spatial Objects** — Listeners, environments, and rooms recalculate their transforms and properties
-7. **Update Entities** — Entity positions are updated and environment factors are recalculated (if automatic tracking is enabled)
-8. **Update Bus Ducking** — Bus duck gains are reset and recalculated
-9. **Process Audio** — The master bus advances, triggering the Amplimix pipeline to process audio
-10. **Update Channels** — Spatial audio calculations, attenuation, and priority are computed for each active channel
-11. **Sort Channels by Priority** — Channels are sorted to determine which play as real vs. virtual
-12. **Update Voice Allocation** — Real and virtual channel assignments are updated based on priority
-13. **Update Running Events** — Active events advance their state machines
-14. **Increment Frame Counter** — The engine's frame counter and total time are updated
+1. **Dispatch Playback Events** — The callbacks registered with `Channel::On()` run for the events reported by the mixer
+2. **Execute Pending Callbacks** — The callbacks given to `OnNextFrame()` run
+3. **Cleanup Finished Sounds** — Completed sound playbacks are removed from the active list
+4. **Notify Plugins** — The frame callbacks of the plugins run, before the update
+5. **Update RTPC Values** — All [Real-Time Parameter Control](../project/rtpc.md) values are updated based on elapsed time
+6. **Update Effects** — Effect parameters are refreshed
+7. **Update Game Objects** — Listeners, environments, rooms, then entities recalculate their transforms, speeds, and properties. The engine computes the environment factors too, when the game does not [track the environments](../project/engine-config.md#track_environments)
+8. **Notify Plugins** — The frame callbacks of the plugins run, after the update
+9. **Update Buses** — Bus gains, fades, and ducking are recalculated from the master bus
+10. **Update Channels** — Gain, attenuation, pitch, and priority are computed for each channel
+11. **Sort Channels** — Channels are sorted by priority, to choose the ones rendered and the virtual ones
+12. **Update Running Events** — Active events run their next actions
+13. **Publish the New State** — The mixer receives the changes made during the frame
+
+`AdvanceFrame()` does not process the audio itself. Amplimix does it in the audio thread, from the state published by the last frame. Read the [Threading Model](../deep-dive/threading-model.md) to learn more.
 
 ## Frame Timing
 
@@ -69,25 +73,16 @@ amEngine->AdvanceFrame(actualDelta);
 
 ## Thread Safety
 
-The `AdvanceFrame()` method is protected by an internal mutex, making it safe to call from any single thread. However, you should avoid calling it concurrently from multiple threads.
+Call the engine from a single thread: the one that calls `AdvanceFrame()`. This includes the methods of the engine, and the ones of the objects it gives you (channels, entities, listeners, etc.). The engine protects itself from its own threads.
+
+To use the engine from another thread, give your code to [`OnNextFrame()`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_engine.md#public-functions). It runs on the thread of the engine, at the beginning of the next `AdvanceFrame()`:
 
 ```cpp
-// Safe: Single-threaded update
-void GameLoop::Update(AmTime delta)
-{
-    // Update game systems...
-    UpdatePhysics(delta);
-
-    // Update Amplitude (safe - internal mutex protects state)
-    amEngine->AdvanceFrame(delta);
-
-    // Update rendering...
-    RenderFrame();
-}
+// From any thread
+amEngine->OnNextFrame([](AmTime delta) {
+    amEngine->Play("level_loaded");
+});
 ```
-
-!!! note
-    While `AdvanceFrame()` is thread-safe, you should still synchronize your own code when accessing Amplitude objects (entities, listeners, etc.) from multiple threads.
 
 ## Recommended Update Order
 
@@ -149,22 +144,21 @@ amEngine->Pause(true);
 amEngine->Pause(false);
 ```
 
-When paused, `AdvanceFrame()` will return early without processing audio, but your game loop can continue running normally.
+When paused, `AdvanceFrame()` returns early, and the audio clock does not advance, but your game loop can continue running normally.
 
 ## Performance Considerations
 
-The `AdvanceFrame()` method performs significant work each frame:
+The engine works on two sides:
 
-- **Audio Processing** — DSP operations for all active sounds
-- **Spatial Calculations** — 3D positioning, HRTF, and room acoustics
-- **Priority Sorting** — Channel prioritization for voice management
+- **`AdvanceFrame()`**, on your thread — Attenuation, priorities, fades, RTPCs, and events, for every channel and game object
+- **The audio thread** — Decoded audio, effects, panning, HRTF, and reverberation, for every active channel
 
 For optimal performance:
 
 - Keep the number of simultaneous sounds within your configured limits
-- Use virtual channels (sounds that are too quiet or far away) to reduce processing load
+- Keep `active_channels` low, and let the engine virtualize the other sounds with `virtual_channels`
 - Consider using lower-complexity spatialization for less important sounds
 - Profile your audio performance alongside graphics and physics
 
 !!! tip
-    The engine automatically virtualizes low-priority sounds when voice limits are reached. Virtual sounds continue to track position and timing but don't consume DSP resources.
+    The engine automatically virtualizes low-priority sounds when voice limits are reached. Virtual sounds continue to track position and timing but don't consume DSP resources. Collections and switch containers are not tracked: they stop when they lose their channel.

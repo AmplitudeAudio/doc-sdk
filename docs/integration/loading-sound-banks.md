@@ -58,3 +58,7 @@ amEngine->UnloadSoundBank(1234);
 ```
 
 Once the sound bank is unloaded, all the registered assets are released too. If one or more of these assets were loaded by more that one sound bank, their reference count will be decremented.
+
+You can unload a sound bank while its sounds play. A sound already playing continues until it ends. Collections and switch containers stop with a short fade, and fire their Stop event on the next frame. An environment loses its effect when the sound bank of that effect is unloaded. An RTPC stays available until no sound or effect uses it.
+
+When sound files are being loaded, unloading a sound bank waits for them first.

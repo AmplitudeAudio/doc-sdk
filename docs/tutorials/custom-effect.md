@@ -46,7 +46,9 @@ Create a header file for your custom filter. The `Filter` subclass defines the p
 
 #pragma once
 
-#include <SparkyStudios/Audio/Amplitude/DSP/Filter.h>
+#include <SparkyStudios/Audio/Amplitude/Amplitude.h>
+
+#include <array>
 
 namespace MyGame
 {
@@ -54,7 +56,6 @@ namespace MyGame
 
     class TremoloFilter;
 
-    // Forward declaration of the instance class
     class TremoloFilterInstance final : public FilterInstance
     {
     public:
@@ -66,7 +67,8 @@ namespace MyGame
             AmAudioSample sample, AmUInt16 channel, AmUInt32 sampleRate) override;
 
     private:
-        AmReal64 m_phase;
+        // One phase per channel, between 0 and 1: the channels are processed one after the other
+        std::array<AmReal64, kAmMaxSupportedChannelCount> m_phases;
     };
 
     class TremoloFilter final : public Filter
@@ -187,11 +189,12 @@ namespace MyGame
 
     TremoloFilterInstance::TremoloFilterInstance(TremoloFilter* parent)
         : FilterInstance(parent)
-        , m_phase(0.0)
+        , m_phases{}
     {
-        // Initialize the parameter buffer with the parent's default values
+        // Allocate the parameters, then set their default values
         Initialize(parent->GetParameterCount());
 
+        m_parameters[TremoloFilter::ATTRIBUTE_WET] = 1.0f;
         m_parameters[TremoloFilter::ATTRIBUTE_RATE] = parent->m_rate;
         m_parameters[TremoloFilter::ATTRIBUTE_DEPTH] = parent->m_depth;
     }
@@ -203,17 +206,16 @@ namespace MyGame
         const AmReal32 rate = m_parameters[TremoloFilter::ATTRIBUTE_RATE];
         const AmReal32 depth = m_parameters[TremoloFilter::ATTRIBUTE_DEPTH];
 
+        AmReal64& phase = m_phases[channel];
+
         // Compute the modulation: a sine wave oscillating between (1-depth) and 1
         const auto modulation =
-            static_cast<AmReal32>(1.0 - depth * 0.5 * (1.0 - std::sin(2.0 * AM_PI * m_phase)));
+            static_cast<AmReal32>(1.0 - depth * 0.5 * (1.0 - std::sin(2.0 * AM_PI * phase)));
 
-        // Advance the phase (only on channel 0 to keep channels in sync)
-        if (channel == 0)
-        {
-            m_phase += 1.0 / static_cast<AmReal64>(sampleRate);
-            if (m_phase >= 1.0 / static_cast<AmReal64>(rate))
-                m_phase -= 1.0 / static_cast<AmReal64>(rate);
-        }
+        // Advance the phase: it goes from 0 to 1 "rate" times per second
+        phase += static_cast<AmReal64>(rate) / static_cast<AmReal64>(sampleRate);
+        if (phase >= 1.0)
+            phase -= 1.0;
 
         // Mix dry and wet signals
         const AmReal32 dry = static_cast<AmReal32>(sample);
@@ -236,6 +238,9 @@ The `FilterInstance` class offers three levels of processing granularity. Overri
 | `Process()` | Effects that need access to all channels simultaneously |
 
 The default `Process()` implementation calls `ProcessChannel()` for each channel, and the default `ProcessChannel()` calls `ProcessSample()` for each sample. Override only the level you need.
+
+!!! warning
+    These methods run on the audio thread: do not lock, allocate memory, log or read files there. The engine also gives the **same buffer** as input and output: read the samples you need from `in` before you write to `out`.
 
 !!! tip
     For performance-critical effects, override `Process()` or `ProcessChannel()` directly to process audio in bulk rather than sample-by-sample. This allows you to use SIMD optimizations or batch operations.
@@ -281,6 +286,9 @@ int main(int argc, char* argv[])
 
     Engine::UnregisterDefaultExtensions();
     Engine::DestroyInstance();
+
+    // ... release your reference to the file system ...
+
     MemoryManager::Deinitialize();
 
     return 0;
@@ -352,7 +360,7 @@ This maps the RTPC value (0 to 1) directly to the tremolo depth (0 to 1) using a
 
 ## Step 5: Assign the Effect to a Sound Object
 
-Reference your effect in a [sound object](../project/sound-object.md) asset by its ID or name. The effect will be applied to the sound during playback through the audio pipeline.
+Reference your effect in a [sound object](../project/sound-object.md) asset by its ID, in the [`effect`](../project/sound-object.md#effect) field. The effect will be applied to the sound during playback through the audio pipeline.
 
 ## Memory Management
 

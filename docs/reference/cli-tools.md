@@ -22,7 +22,7 @@ All tools follow a consistent CLI style and support `--verbose`, `--quiet`, `--n
 
 Amplitude Audio Compressor
 
-`amac` encodes standard audio files into Amplitude's custom AMS ADPCM format, or decodes AMS files back to WAV.
+`amac` encodes mono or stereo audio files into Amplitude's AMS format (ADPCM), or decodes AMS files back to WAV.
 
 ### Usage
 
@@ -68,8 +68,8 @@ amac -e -r 48000 input.wav output.ams
 | Code | Meaning |
 |------|---------|
 | `0` | Success |
-| `1` | Invalid arguments or file not found |
-| `2` | Encoding/decoding error |
+| `1` | The operation failed. The reason is printed. |
+| Other | Invalid arguments |
 
 ---
 
@@ -133,8 +133,8 @@ The `.amir` file contains:
 | Code | Meaning |
 |------|---------|
 | `0` | Success |
-| `1` | Invalid arguments or file not found |
-| `2` | Processing error (invalid dataset format) |
+| `1` | The operation failed. The reason is printed. |
+| Other | Invalid arguments |
 
 ---
 
@@ -142,7 +142,7 @@ The `.amir` file contains:
 
 Amplitude Packager
 
-`ampk` packs an entire Amplitude project directory into a single `.ampk` file for efficient distribution and loading at runtime.
+`ampk` packs a compiled Amplitude project into a single `.ampk` file for efficient distribution and loading at runtime.
 
 ### Usage
 
@@ -164,13 +164,13 @@ ampk [OPTIONS] <project_dir> <output_file>
 
 ```bash
 # Create an uncompressed package
-ampk ./my_project/ output.ampk
+ampk ./my_project/build/ output.ampk
 
 # Create an LZ4-compressed package with 128KB blocks
-ampk -c 1 -s 128 ./my_project/ output.ampk
+ampk -c 1 -s 128 ./my_project/build/ output.ampk
 
 # Package verbosely
-ampk -v ./my_project/ output.ampk
+ampk -v ./my_project/build/ output.ampk
 ```
 
 ### Compression Modes
@@ -187,8 +187,8 @@ LZ4 compression reduces file size with minimal CPU overhead during decompression
 | Code | Meaning |
 |------|---------|
 | `0` | Success |
-| `1` | Invalid arguments or directory not found |
-| `2` | Packaging or I/O error |
+| `1` | The operation failed. The reason is printed. |
+| Other | Invalid arguments |
 
 ---
 
@@ -206,11 +206,11 @@ All three tools support these global flags:
 The tools are built automatically when `build_tools` is enabled in the XMake configuration:
 
 ```bash
-xmake config --build_tools=y
+xmake f -m release --build_tools=y
 xmake
 ```
 
-Binaries are placed in the `build/[platform]/[arch]/[mode]/` directory.
+Binaries are placed in the `build/bin/` directory.
 
 ## Next Steps
 

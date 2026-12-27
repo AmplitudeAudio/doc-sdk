@@ -37,7 +37,7 @@ Channel gunfire = amEngine->Play("weapons/ak47/gunfires", gun);
 // Now the gun entity will feed the sound source with spatial properties...
 ```
 !!! warning
-    Note that the played sound source must be configured with either `Position`, `PositionOrientation`, or `HRTF` [spatialization](../project/sound-object.md#spatialization) before accepting any spatial data coming from the entity.
+    Note that the played sound source must be configured with either `Position`, `PositionOrientation`, or `HRTF` [spatialization](../project/sound-object.md#spatialization), and with the `Entity` [scope](../project/sound-object.md#scope), before accepting any spatial data coming from the entity.
 
 !!! info
     Learn more about channels and other ways to play audio in the [Playing Audio](./playing-audio.md) integration guide.
@@ -77,7 +77,7 @@ If the entity to remove was already removed, calling this method will do nothing
 
 ## Listeners
 
-Listeners are the "ears" of your audio scene - they represent points in 3D space from which sound is rendered. At least one Listener is required for Amplitude to render any spatialized sound sources. Typically, a Listener is attached to the player's camera or character.
+Listeners are the "ears" of your audio scene - they represent points in 3D space from which sound is heard. At least one Listener is required for Amplitude to render any spatialized sound sources. Typically, a Listener is attached to the player's camera or character.
 
 ### Creating and Removing Listeners
 
@@ -123,11 +123,11 @@ Listeners have several properties that control how they perceive sound in the 3D
 The most essential properties are position and orientation in world space:
 
 ```cpp
-// Set listener position (world coordinates)
-listener.SetLocation({ 10.0f, 1.8f, 5.0f });
+// Set listener position (world coordinates, Z is the height)
+listener.SetLocation({ 10.0f, 5.0f, 1.8f });
 
 // Set listener orientation using forward and up vectors
-Orientation orientation({ 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f });
+Orientation orientation({ 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f });
 listener.SetOrientation(orientation);
 
 // Alternatively, create orientation from yaw, pitch, roll angles (in radians)
@@ -163,7 +163,7 @@ AmVector3 velocity = listener.GetVelocity();
 
 ### Multiple Listeners
 
-Amplitude supports multiple simultaneous listeners, which is useful for:
+Amplitude supports multiple simultaneous listeners. Each sound is rendered for one of them, chosen by the [`listener_fetch_mode`](../project/engine-config.md#listener_fetch_mode) setting. This is useful for:
 
 - Split-screen multiplayer games
 - Picture-in-picture scenarios
@@ -193,10 +193,11 @@ Amplitude provides two complementary systems for spatial acoustics:
 
 ```mermaid
 graph LR
-    A[Sound Source] --> B{Inside Room?}
-    B -->|Yes| C[Room Processing<br/>Early Reflections + Reverb]
-    B -->|No| D[Environment Processing<br/>Zone-based Effects]
-    C --> E[Output]
+    A[Sound Source] --> B[Dry Sound]
+    A -->|Inside a Room| C[Room Processing<br/>Early Reflections + Reverb]
+    A -->|Inside an Environment| D[Environment Processing<br/>Zone-based Effects]
+    B --> E[Output]
+    C --> E
     D --> E
 ```
 
@@ -249,7 +250,7 @@ auto outerShape = amshared(BoxShape, 10.0f, 10.0f, 5.0f);
 auto zone = amshared(BoxZone, innerShape, outerShape);
 
 // Set the zone location
-zone->SetLocation({ 100.0f, 0.0f, 50.0f });
+zone->SetLocation({ 100.0f, 50.0f, 0.0f });
 
 // Assign the zone to the environment
 caveEnvironment.SetZone(zone);
@@ -278,14 +279,14 @@ caveEnvironment.SetEffect("cave_reverb");
 
 ### Environment Position and Orientation
 
-Environments can be positioned and rotated in world space:
+Environments can be positioned and rotated in world space. The location and the orientation are those of the zone, so set the zone first: without a zone, these methods do nothing.
 
 ```cpp
 // Position the environment
-caveEnvironment.SetLocation({ 100.0f, 0.0f, 50.0f });
+caveEnvironment.SetLocation({ 100.0f, 50.0f, 0.0f });
 
 // Set orientation using forward and up vectors
-Orientation envOrientation({ 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f });
+Orientation envOrientation({ 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f });
 caveEnvironment.SetOrientation(envOrientation);
 ```
 
@@ -301,11 +302,11 @@ In fade zone             0.0-1.0   Gradual blend
 Outside outer zone       0.0       No effect
 ```
 
-You can query the environment factor for any position or entity:
+You can query the environment factor for any position or entity. This needs `track_environments: false` in your [engine configuration](../project/engine-config.md#track_environments), otherwise it is always `0`:
 
 ```cpp
 // Get factor for a specific location
-AmReal32 factor = caveEnvironment.GetFactor({ 105.0f, 0.0f, 55.0f });
+AmReal32 factor = caveEnvironment.GetFactor({ 105.0f, 55.0f, 0.0f });
 
 // Get factor for an entity
 Entity player = amEngine->GetEntity(1);
@@ -363,11 +364,11 @@ concertHall.SetDimensions({ 30.0f, 50.0f, 15.0f });
 concertHall.SetLocation({ 0.0f, 0.0f, 0.0f });
 
 // Set room orientation using forward and up vectors
-Orientation roomOrientation({ 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f });
+Orientation roomOrientation({ 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f });
 concertHall.SetOrientation(roomOrientation);
 ```
 
-The room's acoustic properties (reverb time, early reflections) are automatically calculated based on these dimensions and the wall materials.
+The room's acoustic properties (reverb time, early reflections) are automatically calculated based on these dimensions and the wall materials. Larger rooms, and rooms whose walls absorb less, reverberate longer.
 
 ### Wall Materials
 
@@ -405,7 +406,7 @@ concertHall.SetWallMaterials(
 
 | Material Type | Description | Absorption |
 |---------------|-------------|------------|
-| `eRoomWallMaterialType_Transparent` | No acoustic effect | Very High |
+| `eRoomWallMaterialType_Transparent` | No wall: the sound goes out, and a room with only these walls does not reverberate | Full |
 | `eRoomWallMaterialType_AcousticTile` | Sound-absorbing ceiling tiles | High |
 | `eRoomWallMaterialType_HeavyDrapes` | Heavy curtains/drapes | High |
 | `eRoomWallMaterialType_CarpetOnConcrete` | Carpeted floor | Medium-High |
@@ -433,6 +434,9 @@ You can scale the overall effect of room acoustics with the gain parameter:
 // Set room gain (0.0 = no room effect, 1.0 = full effect)
 concertHall.SetGain(0.8f);
 ```
+
+!!! warning
+    The gain of a new room is `0`, and its walls are `Transparent`. The room has no effect until you set both.
 
 ### Custom Wall Materials
 
@@ -462,7 +466,7 @@ You can also define the room using a `BoxShape` directly, and query room propert
 
 ```cpp
 // Set room shape directly
-BoxShape roomShape(15.0f, 25.0f, 7.5f); // half-width, half-height, half-depth
+BoxShape roomShape(15.0f, 7.5f, 25.0f); // half-width, half-height, half-depth
 concertHall.SetShape(roomShape);
 
 // Query room properties
@@ -473,7 +477,9 @@ AmReal32 floorArea = concertHall.GetSurfaceArea(eRoomWall_Floor); // Wall surfac
 
 ### Room Processing Priority
 
-When multiple rooms exist in a scene, Amplitude processes them in order of volume (largest first). This ensures that the most significant acoustic spaces take priority when computational resources are limited.
+A sound is in a single room: the one which contains its location. When several rooms contain it, the **largest** one is used. Avoid rooms inside other rooms, or use the custom tracking below.
+
+The rooms only apply to the sounds with the `Entity` [scope](../project/sound-object.md#scope).
 
 !!! note "Custom Room Tracking"
     `track_rooms` defaults to `false`: Amplitude assigns each entity the room whose shape contains its location, computed automatically from the rooms you define. Set `track_rooms: true` in your [engine configuration](../project/engine-config.md#track_rooms) to track rooms yourself instead — call `Entity::SetRoom()` to assign each entity's room directly; room shapes are then ignored for assignment. `Engine::IsGameTrackingRooms()` reports which mode is active.
@@ -494,7 +500,7 @@ The default pipeline contains the nodes that drive room and environment processi
 
 - **Use Rooms for indoor spaces** with well-defined geometry (buildings, vehicles, corridors).
 - **Use Environments for outdoor or irregular zones** (forests, underwater, caves).
-- **Keep room counts reasonable** — every active room adds CPU cost for reflection calculations.
+- **Watch the number of sounds in rooms** — each of them has its own reflections and reverberation.
 - **Prefer the predefined wall materials** when possible; they are based on real acoustic measurements.
 - **Test with headphones** for the most accurate spatial impression.
 
@@ -503,27 +509,29 @@ The default pipeline contains the nodes that drive room and environment processi
 
 ## Example: Multi-Room Building
 
-The snippet below combines several rooms with an exterior environment to model a small building opening onto a cave:
+The snippet below combines several rooms with an exterior environment to model a small building opening onto a cave. The cave needs `track_environments: false` in your [engine configuration](../project/engine-config.md#track_environments):
 
 ```cpp
 // Lobby — large, reflective stone interior
 Room lobby = amEngine->AddRoom(1);
-lobby.SetDimensions({ 20.0f, 4.0f, 15.0f });
+lobby.SetDimensions({ 20.0f, 15.0f, 4.0f }); // width, depth, height
+lobby.SetLocation({ 0.0f, 0.0f, 2.0f });     // the center of the room
 lobby.SetAllWallMaterials(RoomWallMaterial(eRoomWallMaterialType_Marble));
 lobby.SetGain(0.6f);
 
 // Office — soft, dampened indoor space
 Room office = amEngine->AddRoom(2);
-office.SetDimensions({ 5.0f, 2.8f, 4.0f });
+office.SetDimensions({ 5.0f, 4.0f, 2.8f });
+office.SetLocation({ 12.5f, 0.0f, 1.4f }); // next to the lobby, not inside it
 office.SetAllWallMaterials(RoomWallMaterial(eRoomWallMaterialType_GypsumBoard));
 office.SetWallMaterial(eRoomWall_Floor, RoomWallMaterial(eRoomWallMaterialType_CarpetOnConcrete));
 office.SetGain(0.4f);
 
 // Cave — outdoor environment with a smooth fade-in
 Environment cave = amEngine->AddEnvironment(100);
-cave.SetLocation({ 100.0f, -5.0f, 50.0f });
 auto inner = amshared(SphereShape, 25.0f);
 auto outer = amshared(SphereShape, 30.0f);
 cave.SetZone(amshared(SphereZone, inner, outer));
+cave.SetLocation({ 100.0f, 50.0f, -5.0f }); // moves the zone, so it comes after it
 cave.SetEffect("cave_reverb");
 ```

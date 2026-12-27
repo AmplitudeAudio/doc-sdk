@@ -4,7 +4,7 @@ description: Learn how to extend the Engine by implementing a custom audio Codec
 diataxis: tutorial
 ---
 
-This tutorial walks you through creating a custom audio codec for the Amplitude engine. You will build a **Raw PCM codec** — a simple reader for uncompressed raw audio data — and learn how to register it as a plugin so the engine can load your files at runtime.
+This tutorial walks you through creating a custom audio codec for the Amplitude engine. You will build a **Raw PCM codec** — a simple reader for uncompressed raw audio data — and learn how to register it so the engine can load your files at runtime.
 
 ## Architecture Overview
 
@@ -53,6 +53,8 @@ Create a header file for your custom codec. The `Decoder` subclass handles readi
 #pragma once
 
 #include <SparkyStudios/Audio/Amplitude/Amplitude.h>
+
+#include <vector>
 
 using namespace SparkyStudios::Audio::Amplitude;
 
@@ -106,28 +108,27 @@ public:
 
         AmUInt64 Stream(AudioBuffer* out, AmUInt64 bufferOffset, AmUInt64 seekOffset, AmUInt64 length) override
         {
-            if (!_initialized)
+            if (!_initialized || seekOffset >= m_format.GetFramesCount() || !Seek(seekOffset))
                 return 0;
-
-            Seek(seekOffset);
 
             const AmUInt64 framesToRead = AM_MIN(length, m_format.GetFramesCount() - seekOffset);
             const AmUInt64 bytesToRead = framesToRead * m_format.GetFrameSize();
 
-            std::vector<AmInt16> pcmData(framesToRead * m_format.GetNumChannels());
-            _file->Read(reinterpret_cast<AmUInt8Buffer>(pcmData.data()), bytesToRead);
+            _pcmData.resize(framesToRead * m_format.GetNumChannels());
+            const AmUInt64 bytesRead = _file->Read(reinterpret_cast<AmUInt8Buffer>(_pcmData.data()), bytesToRead);
+            const AmUInt64 framesRead = bytesRead / m_format.GetFrameSize();
 
             // Convert interleaved int16 to de-interleaved float32 in the AudioBuffer
             for (AmUInt16 ch = 0; ch < m_format.GetNumChannels(); ++ch)
             {
-                for (AmUInt64 i = 0; i < framesToRead; ++i)
+                for (AmUInt64 i = 0; i < framesRead; ++i)
                 {
-                    const AmInt16 sample = pcmData[i * m_format.GetNumChannels() + ch];
+                    const AmInt16 sample = _pcmData[i * m_format.GetNumChannels() + ch];
                     (*out)[ch][bufferOffset + i] = AmInt16ToReal32(sample);
                 }
             }
 
-            return framesToRead;
+            return framesRead;
         }
 
         bool Seek(AmUInt64 offset) override
@@ -142,6 +143,7 @@ public:
 
     private:
         std::shared_ptr<File> _file;
+        std::vector<AmInt16> _pcmData;
         bool _initialized;
     };
 
@@ -186,11 +188,11 @@ public:
                 }
             }
 
-            _file->Write(
-                reinterpret_cast<AmConstUInt8Buffer>(pcmData.data()),
-                length * channels * sizeof(AmInt16));
+            const AmSize frameSize = channels * sizeof(AmInt16);
+            const AmSize bytesWritten = _file->Write(reinterpret_cast<AmConstUInt8Buffer>(pcmData.data()), length * frameSize);
 
-            return length;
+            // The number of frames which were really written
+            return bytesWritten / frameSize;
         }
 
     private:
@@ -198,8 +200,10 @@ public:
         bool _initialized;
     };
 
+    // The engine asks the codecs in the order of their names. Without a header, some raw files look like MP3 files,
+    // so this name must come before "mp3".
     RawPCMCodec()
-        : Codec("raw")
+        : Codec("headerless_pcm")
     {}
 
     ~RawPCMCodec() override = default;
@@ -219,9 +223,11 @@ public:
         if (!file)
             return false;
 
-        // Accept any file with the .raw extension
-        const AmString path = file->GetPath();
-        return path.size() > 4 && path.compare(path.size() - 4, 4, ".raw") == 0;
+        // Raw audio has no header to recognize, so use the extension of the file
+        const AmOsString extension = AM_OS_STRING(".raw");
+        const AmOsString path = file->GetPath();
+        return path.size() > extension.size() &&
+            path.compare(path.size() - extension.size(), extension.size(), extension) == 0;
     }
 };
 ```
@@ -240,6 +246,9 @@ int main(int argc, char* argv[])
     // Register the custom codec
     Codec::Register(std::make_shared<RawPCMCodec>());
 
+    // Register built-in extensions
+    Engine::RegisterDefaultExtensions();
+
     // Now initialize the engine
     amEngine->Initialize(AM_OS_STRING("pc.config.amconfig"));
 
@@ -250,9 +259,12 @@ int main(int argc, char* argv[])
 !!! tip "Registration order"
     Codecs must be registered **before** `amEngine->Initialize()` is called. Once the engine is initialized, the codec registry is locked.
 
+!!! tip "Recognize the content"
+    If your format has a header, read it in `CanHandleFile()` instead of using the extension: this is what the built-in codecs do. Then go back to the start of the file with `Seek()`. See [Codec Architecture](../deep-dive/codec-architecture.md#codec-selection) for how the engine chooses a codec.
+
 ## Step 3: Create a Sound Asset
 
-Create a sound asset JSON file that references your raw audio file:
+Create a [sound](../project/sound.md) asset JSON file that references your raw audio file. This is an excerpt:
 
 ```json
 {
@@ -273,28 +285,31 @@ Compile the project with `am project build` and load the bank at runtime. The en
 
 The `Decoder` interface supports two modes of operation:
 
-- **Load mode**: The entire file is read into memory in one call to `Load()`. This is ideal for short sound effects.
-- **Stream mode**: Small chunks are read on demand via `Stream()`. This is required for long music or ambient tracks to keep memory usage low.
+- **Load mode**: The entire file is decoded in memory in one call to `Load()`. This is ideal for short sound effects.
+- **Stream mode**: Small chunks are decoded via `Stream()`, ahead of the playback. This is required for long music or ambient tracks to keep memory usage low.
 
-When `stream: true` is set in the sound asset, the engine will call `Stream()` repeatedly during playback. Your implementation must be thread-safe, as `Stream()` may be called from the audio thread.
+When `stream: true` is set in the sound asset, the engine will call `Stream()` repeatedly during playback. The offset can go back to the start of the sound when it loops, or anywhere when the game seeks.
 
 ## Memory Management
 
 Always use Amplitude's pool-aware allocation macros when allocating memory inside your codec:
 
 ```cpp
-// Good: uses the Codec memory pool
+// Uses the Codec memory pool, instead of malloc() and free()
 void* buffer = ampoolmalloc(eMemoryPoolKind_Codec, size);
-
-// Bad: bypasses the engine's memory tracking
-void* buffer = malloc(size);
+// ...
+ampoolfree(eMemoryPoolKind_Codec, buffer);
 ```
 
 The `eMemoryPoolKind_Codec` pool is reserved for codec allocations. Using it allows the engine to track memory usage and report statistics.
 
 ## Thread Safety
 
-Both `Decoder::Stream()` and `Encoder::Write()` may be called from the audio processing thread. Ensure your implementation does not perform blocking I/O inside these methods. If you need to perform heavy work, do it in `Open()` or `Load()`, which are called from the main thread.
+`Load()` is called from the threads which load the sounds, and `Stream()` from the streaming thread, so both can read files. Each playing sound has its own decoder, which is never used by two threads at once.
+
+Don't share data between decoders without protecting it. If `Stream()` is too slow, the sound has silences: allocate your buffers once, and keep them.
+
+With [`streaming.synchronous`](../project/engine-config.md#streaming), `Stream()` is called from the audio thread. The engine itself never writes files, so the encoder runs on the thread which uses it.
 
 ## Next Steps
 

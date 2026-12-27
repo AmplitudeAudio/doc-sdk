@@ -38,7 +38,7 @@ classDiagram
     Resampler --> ResamplerInstance : creates
 ```
 
-At runtime, the engine creates a `ResamplerInstance` whenever a sound's sample rate does not match the output device rate, or when an encoder requests resampling. `Process()` is output-driven: the caller sets `outputFrames` to how many frames it wants, and the call reports back how many input frames it actually consumed and how many output frames it actually produced — never more than what the available input supports.
+At runtime, the engine creates a `ResamplerInstance` for each sound it plays, whatever its sample rate, as the pitch and the Doppler effect also change its speed. The `AudioConverter` creates one too when the sample rates differ. `Process()` is output-driven: the caller sets `outputFrames` to how many frames it wants, and the call reports back how many input frames it actually consumed and how many output frames it actually produced — never more than what the available input supports.
 
 ## Step 1: Define the Resampler Classes
 
@@ -100,6 +100,8 @@ public:
 // LinearResampler.cpp
 
 #include "LinearResampler.h"
+
+#include <cmath>
 
 LinearResamplerInstance::LinearResamplerInstance()
     : _channelCount(0)
@@ -198,11 +200,11 @@ int main(int argc, char* argv[])
 
 ## How Resampling is Triggered
 
-Amplitude automatically uses a resampler when:
+Amplitude automatically uses a resampler:
 
-1. A sound file's sample rate differs from the output device rate.
-2. The `AudioConverter` DSP node needs to convert between formats.
-3. The `amac` tool requests resampling during encoding.
+1. For each sound it plays: to convert its sample rate to the one of the output, and to change its pitch or its speed.
+2. In an `AudioConverter`, when the two sample rates differ.
+3. In the `amac` tool, when you ask for another sample rate.
 
 The engine selects the resampler by the name set in [`mixer.resampler`](../project/engine-config.md#mixer) (empty, or an unregistered name, falls back to the default resampler). Register your resampler under its own name and set `mixer.resampler` to that name to use it everywhere, or look it up yourself with `Resampler::Find()`/`Resampler::Construct()` to use it only in specific code paths (a custom codec, for instance).
 

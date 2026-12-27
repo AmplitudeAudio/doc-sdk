@@ -19,7 +19,7 @@
     - [Multi-Listener Setup](integration/multi-listener-setup.md)
     - [Bus Ducking](integration/bus-ducking.md)
     - [RTPC Curves](integration/rtpc-curves.md)
-    - [Dynamic Plugins](integration/dynamic-plugins.md)
+    - [Plugins](integration/dynamic-plugins.md)
     - [Memory Pool Tuning](integration/memory-pool-tuning.md)
     - [Custom File System](integration/custom-file-system.md)
 - [Project Reference](project/index.md)

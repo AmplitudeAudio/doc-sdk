@@ -34,6 +34,8 @@ With this property you can specify the behavior of the switch container when the
 | UpdateOnPlay   | The switch container will update the sounds on the next play request after the tracked switch has changed its state.                                                                                                                                                                                                                           |
 | UpdateOnChange | The switch container will update the sounds at the time the tracked switch has changed its state. That means if a sound from the container was already playing, it will be stopped and sounds registered for the new state will be played. If the currently playing sound was registered for the old and new states, it will continue playing. |
 
+A switch container stops when the last sound of the current state ends. With `UpdateOnChange`, a switch container can also have no sound for some states: it stays silent in these states, and plays again when the switch leaves them. It keeps its channel meanwhile: stop the ones you no longer need.
+
 ## entries
 
 `SwitchContainerEntry[]` `required`
@@ -72,6 +74,9 @@ The fade transition to apply on the sound object when one of the assigned states
 `FadeTransitionSettings` `required`
 
 The fade transition to apply on the sound object when all the assigned states become inactive. It takes as value a [FadeTransitionSettings] object.
+
+!!! note
+    `fade_in` and `fade_out` apply when the switch changes its state while the switch container plays, with the `UpdateOnChange` [`update_behavior`](#update_behavior) only. Each sound object follows the `duration` and the `fader` of its own entry. The sound objects of the state in which the switch container starts playing start without a fade. The [`fader`](./sound-object.md#fader) of the switch container is used when you pause, resume or stop it with a fade.
 
 ### gain
 

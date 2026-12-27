@@ -30,7 +30,7 @@ diataxis: reference
 
 **Channel** — A single instance of a playing sound in the mixer. Each `Play()` call creates a channel.
 
-**Channel Layout** — A named output channel configuration (e.g., `Stereo`, `5.1`, `7.1.4`) describing how many speakers an engine output or pipeline node produces and where they are positioned. Set via the [`channels`](../project/engine-config.md#channels) engine configuration property.
+**Channel Layout** — A named output channel configuration (`Mono`, `Stereo`, `Quad`, `5.1`, or `7.1`) describing how many speakers an engine output or pipeline node produces and where they are positioned. Set via the [`channels`](../project/engine-config.md#channels) engine configuration property.
 
 **Codec** — A software component that encodes and/or decodes audio data from a specific file format.
 

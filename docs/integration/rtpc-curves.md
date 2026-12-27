@@ -106,7 +106,7 @@ Curves are defined by one or more **parts**, each with:
 
 ### Multi-Part Curves
 
-For non-linear mappings, use multiple parts:
+For non-linear mappings, use multiple parts. This is an excerpt of an `rtpc` field:
 
 ```json
 {
@@ -187,6 +187,8 @@ RTPCs can also control [effect](../project/effect.md) parameters. `parameters` i
   "name": "lowpass_filter",
   "effect": "BiquadResonant",
   "parameters": [
+    { "kind": "Static", "value": 1.0 },
+    { "kind": "Static", "value": 0.0 },
     {
       "kind": "RTPC",
       "rtpc": {
@@ -201,12 +203,14 @@ RTPCs can also control [effect](../project/effect.md) parameters. `parameters` i
           ]
         }
       }
-    }
+    },
+    { "kind": "Static", "value": 0.7 },
+    { "kind": "Static", "value": 0.0 }
   ]
 }
 ```
 
-This assumes an RTPC named `player_underwater_depth` with `id: 101`, defined the same way as `player_speed` above. As the player goes deeper underwater, the low-pass filter cutoff (the first of `BiquadResonant`'s parameters) drops from 20kHz to 400Hz.
+This assumes an RTPC named `player_underwater_depth` with `id: 101`, defined the same way as `player_speed` above. As the player goes deeper underwater, the cutoff of the low-pass filter drops from 20kHz to 400Hz. The [parameters of `BiquadResonant`](../project/effect.md) are, in order: wet, type (`0` is low-pass), frequency, resonance, and gain.
 
 ## Debugging RTPCs
 
