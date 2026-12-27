@@ -8,13 +8,13 @@ The `.ampk` format is Amplitude's package file format for distributing project a
 
 ## Overview
 
-An `.ampk` file is a single binary archive that contains an entire Amplitude project directory. It allows games to ship audio assets as one file instead of thousands of individual files.
+An `.ampk` file is a single binary archive that contains a compiled Amplitude project. It allows games to ship audio assets as one file instead of thousands of individual files.
 
 | Feature | Description |
 |---------|-------------|
 | **Format** | Binary archive with index |
 | **Compression** | None or LZ4 |
-| **Block size** | Configurable (default 64 KB) |
+| **Block size** | Configurable for LZ4 (default 64 KB) |
 | **Seeking** | Random access via index |
 | **Platform** | All supported platforms |
 
@@ -24,32 +24,40 @@ Use the [`ampk`](cli-tools.md#ampk) CLI tool:
 
 ```bash
 # Uncompressed (fastest loading)
-ampk ./my_project/ output.ampk
+ampk ./my_project/build/ output.ampk
 
 # LZ4 compressed (smaller file)
-ampk -c 1 -s 128 ./my_project/ output.ampk
+ampk -c 1 -s 128 ./my_project/build/ output.ampk
 ```
+
+The package holds the files at the root of the project, like the engine configurations and the buses, and the ones of these directories, which must all exist: `attenuators`, `collections`, `data`, `effects`, `events`, `pipelines`, `rtpc`, `soundbanks`, `sounds`, `switch_containers`, and `switches`.
 
 ## File Structure
 
+All the values are in little-endian:
+
 ```
-AMPK Header
+Header
 ├── Magic number (4 bytes): "AMPK"
 ├── Version (2 bytes)
 ├── Compression mode (1 byte)
-├── Block size (4 bytes)
-├── Entry count (4 bytes)
-│
-Entry Index
-├── Entry 1: path hash, offset, compressed size, uncompressed size
-├── Entry 2: path hash, offset, compressed size, uncompressed size
-├── ...
-│
-Data Blocks
-├── Block 1: compressed or raw data
-├── Block 2: compressed or raw data
-├── ...
+└── Item count (8 bytes)
+
+Index, for each item
+├── Path length (4 bytes), then the path in UTF-8
+├── Offset in the data (8 bytes)
+├── Size (8 bytes)
+├── Compression block size (8 bytes), 0 without compression
+├── Chunk count (8 bytes)
+└── For each chunk: offset, size, compressed size (8 bytes each)
+
+Data
+├── Item 1
+├── Item 2
+└── ...
 ```
+
+The paths are relative to the project, with `/` separators.
 
 ## Runtime Loading
 
@@ -62,7 +70,7 @@ auto packageFs = AmSharedPtr<PackageFileSystem, eMemoryPoolKind_IO>::Make();
 // Tell it how to read the .ampk file itself — here, from local disk.
 // This must be set before SetBasePath(), which resolves the path through it.
 packageFs->SetPlatformFileSystem<DiskFileSystem>();
-packageFs->SetBasePath(AM_OS_STRING("assets/audio.pak"));
+packageFs->SetBasePath(AM_OS_STRING("assets/audio.ampk"));
 
 packageFs->StartOpenFileSystem();
 while (!packageFs->TryFinalizeOpenFileSystem())

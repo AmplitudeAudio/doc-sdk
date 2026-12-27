@@ -13,12 +13,13 @@ diataxis: reference
 
 Pre-built binaries (`am`, or `am.exe` on Windows) are published on every release at [github.com/AmplitudeAudio/cli/releases](https://github.com/AmplitudeAudio/cli/releases), for Linux (x86_64, aarch64), macOS (Intel, Apple Silicon), and Windows (x86_64).
 
-To build from source, you need Rust 1.85+ and a clone of the [SDK](https://github.com/AmplitudeAudio/sdk) (required at build time for FlatBuffers schema code generation):
+To build from source, you need Rust 1.88+, [flatc](https://github.com/google/flatbuffers/releases), Python 3, and a clone of the [SDK](https://github.com/AmplitudeAudio/sdk). The code of `am` is generated from the compiled schemas of the SDK:
 
 ```bash
 git clone https://github.com/AmplitudeAudio/cli.git
 git clone https://github.com/AmplitudeAudio/sdk.git
 
+(cd sdk && python3 scripts/build_schemas.py -p . -b schemas)
 export AM_SDK_PATH="$(pwd)/sdk"
 
 cd cli
@@ -51,7 +52,7 @@ Manages the project itself: creation, registration, validation, and building.
 | `am project favorite <name> [--set \| --unset]` | Marks or unmarks a project as a favorite. |
 | `am project info [name]` | Shows details of a project (the current directory's project if `name` is omitted). |
 | `am project validate [--sounds-only \| --collections-only \| ...] [--json]` | Validates every asset in the project, or only one asset type. |
-| `am project build [--output <dir>] [--clean] [--fail-fast]` | Validates, then compiles every asset into the binaries the engine loads. |
+| `am project build [--output <dir>] [--clean] [--fail-fast]` | Validates, then compiles the assets which changed into the binaries the engine loads. `--clean` compiles all of them. |
 
 ```bash
 am project init my_game --template o3de
@@ -60,21 +61,27 @@ am project build --output dist/ --clean
 ```
 
 !!! info "Build requires the SDK"
-    `am project build` needs the Amplitude SDK's FlatBuffers schemas to compile assets, so it requires [`AM_SDK_PATH`](#installation) (or an SDK discoverable on your system) the same way building `am` from source does. No separate `flatc` install is needed — see [Compiling Amplitude Projects](../integration/compiling-amplitude-project.md) for the full walkthrough.
+    `am project build` needs the Amplitude SDK's FlatBuffers schemas to compile assets, and writes the version of the asset format of that SDK in each of them, so it requires [`AM_SDK_PATH`](#installation) (or an SDK discoverable on your system) the same way building `am` from source does. No separate `flatc` install is needed — see [Compiling Amplitude Projects](../integration/compiling-amplitude-project.md) for the full walkthrough.
 
 ## am asset
 
-Authors the JSON asset files a project is made of. Seven asset types are supported, each with `create`, `list`, and `update` subcommands (and `delete`, except for `sound`):
+Authors the JSON asset files a project is made of. Each type of asset has the `create`, `list`, `update`, and `delete` subcommands:
 
 | Type | Maps to | Notes |
 |------|---------|-------|
-| `sound` | [Sound](../project/sound.md) | No `delete` subcommand yet. |
+| `sound` | [Sound](../project/sound.md) | |
 | `collection` | [Collection](../project/collection.md) | |
 | `effect` | [Effect](../project/effect.md) | |
 | `switch` | [Switch](../project/switch.md) | |
 | `switch-container` | [Switch Container](../project/switch-container.md) | Note the hyphen: `am asset switch-container`. |
 | `event` | [Event](../project/event.md) | |
 | `soundbank` | [Sound bank](../project/sound-bank.md) | |
+| `attenuation` | [Attenuation](../project/attenuation-model.md) | |
+| `rtpc` | [RTPC](../project/rtpc.md) | |
+| `pipeline` | [Pipeline](../project/pipeline.md) | |
+| `bus` | [Bus](../project/buses-config.md) | A bus of a bus file. |
+| `bus-file` | [Bus file](../project/buses-config.md) | No `update` subcommand. |
+| `engine-config` | [Engine configuration](../project/engine-config.md) | |
 
 `sound` has the most options, and illustrates the general shape:
 
@@ -86,6 +93,8 @@ am asset sound create ambient --stream --spatialization position
 am asset sound update explosion --gain 0.5
 am asset sound list --json
 ```
+
+Assets refer to each other by name or by ID. The asset must exist, and `delete` refuses an asset which is still used. `update` changes only what you ask for.
 
 Any flag omitted from a `create` or `update` call that still needs a value triggers an interactive prompt, unless `--non-interactive` is set — in which case the command fails instead of asking.
 
@@ -99,8 +108,9 @@ am asset switch-container create footsteps --switch surface_type --map wood=wood
 am asset soundbank create main_bank --include sound:explosion,footstep
 am asset soundbank update main_bank --add sound:newsfx --remove sound:oldsfx
 
-# event: actions as "type:target_id[,target_id,...]"
-am asset event create play_music --action play:12345
+# event: actions as "type:target[,target,...]", or "wait:duration_in_ms"
+am asset event create play_music --action play:music
+am asset event create skip_intro --action seek:music,position=1500 --action wait:500 --action play:stinger
 ```
 
 Run `am asset <type> create --help` (or `update`/`list`/`delete`) for the full, current flag list of any one subcommand.
@@ -142,4 +152,4 @@ am completions zsh > ~/.zfunc/_am
 am completions fish > ~/.config/fish/completions/am.fish
 ```
 
-Generates a shell completion script for `bash`, `zsh`, or `fish`. Completions cover commands, subcommands, and flags — not asset or project names, which still need to be typed out.
+Generates a shell completion script for `bash`, `elvish`, `fish`, `powershell`, or `zsh`. Completions cover commands, subcommands, and flags — not asset or project names, which still need to be typed out.

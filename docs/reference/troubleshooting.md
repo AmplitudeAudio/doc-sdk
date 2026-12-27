@@ -15,8 +15,9 @@ This reference documents common issues encountered when using the Amplitude Audi
 | File system not initialized | Call `StartOpenFileSystem()` and `TryFinalizeOpenFileSystem()` before `amEngine->Initialize()`. |
 | Missing engine config file | Verify the path to the loaded config file and ensure it exists. |
 | Invalid JSON in config | Validate the config against the [Engine Configuration schema](../project/engine-config.md). |
-| Codec/Driver registry locked | Register extensions **before** `amEngine->Initialize()`. |
+| Missing codec, driver, or pipeline node | Call `Engine::RegisterDefaultExtensions()`, and register your own extensions **before** `amEngine->Initialize()`. |
 | Memory manager not initialized | Call `MemoryManager::Initialize()` first. |
+| Assets refused because of their version | They were compiled for another version of the SDK. Compile them again with `am project build --clean`. |
 
 ### Issue: Crash during `amEngine->Initialize()`
 
@@ -43,16 +44,17 @@ This reference documents common issues encountered when using the Amplitude Audi
 | Cause | Solution |
 |-------|----------|
 | Gain too high | Reduce sound object gain or bus gain. |
-| Multiple sounds summing above 0 dB | Add a `LimiterNode` to the pipeline. |
-| Interleaved vs de-interleaved mismatch | Ensure your codec outputs de-interleaved float32. |
+| Multiple sounds summing above 0 dB | The engine limits the final mix, so it never clips. If you hear the limiter work, lower the gain of the [buses](../project/buses-config.md). |
+| Clipping in the source file | Check the file in an audio editor. |
+| Interleaved vs de-interleaved mismatch | Ensure your custom codec outputs de-interleaved float32. |
 
 ### Issue: Sound cuts off abruptly
 
 | Cause | Solution |
 |-------|----------|
-| Sound bank unloaded too early | Keep the bank loaded until all sounds finish playing. |
+| Sound bank unloaded too early | Collections and switch containers stop when their bank is unloaded. Keep it loaded until they finish playing. |
 | Channel stolen by higher priority | Increase the sound's `priority` or `active_channels`. |
-| Stream buffer underrun | Increase `buffer_size` in the output config. |
+| Stream buffer underrun | Increase [`streaming.buffer_ms`](../project/engine-config.md#buffer_ms). |
 
 ## Spatial Audio
 
@@ -76,7 +78,9 @@ This reference documents common issues encountered when using the Amplitude Audi
 
 | Cause | Solution |
 |-------|----------|
+| No reverberation in a room | Set the gain and the walls of the room, and use the `Entity` scope for the sound. See [Rooms](../integration/managing-game-objects.md#rooms). |
 | Missing `AmbisonicRotator` | Ensure the pipeline includes `AmbisonicRotator` after `AmbisonicPanning`. |
+| Binaural decoder on speakers | Use a pipeline with `AmbisonicSpeakerDecoder`: see [Surround Output Setup](../integration/surround-output-setup.md). |
 
 ## Performance
 
@@ -85,18 +89,18 @@ This reference documents common issues encountered when using the Amplitude Audi
 | Cause | Solution |
 |-------|----------|
 | Too many active channels | Reduce `active_channels` or use virtual channels. |
-| HRTF with many sources | Switch to `BinauralMediumQuality` or use Ambisonic panning. |
+| HRTF with many sources | Switch `panning_mode` to `BinauralMediumQuality` or `BinauralLowQuality`. |
 | Long HRIR files | Use shorter IRs (128–512 samples). |
-| Third-order Ambisonics | Drop to second or first order for mobile. |
-| No `ShouldSkip()` in custom nodes | Implement `ShouldSkip()` to bypass inactive nodes. |
+| Custom nodes work when they have nothing to play | Override `ShouldSkip()` for these cases. A skipped node is silent: it does not pass its input through. |
 
 ### Issue: Audio dropouts or stuttering
 
 | Cause | Solution |
 |-------|----------|
-| Buffer size too small | Increase `buffer_size` (try 1024 or 2048). |
-| Main thread blocking audio thread | Move heavy game logic off the main thread or reduce audio thread workload. |
-| Streaming file I/O too slow | Pre-load short sounds; stream only long music. |
+| Buffer size too small | Increase [`buffer_size`](../project/engine-config.md#buffer_size). It counts the samples of all the channels: `2048` is 1024 frames in stereo. |
+| Custom extension blocking the audio thread | Don't lock, allocate memory, or read files in your effects and nodes. |
+| Too much work per buffer | Reduce `active_channels`, or use a simpler pipeline. |
+| Streaming file I/O too slow | Increase [`streaming.buffer_ms`](../project/engine-config.md#buffer_ms), and stream only the long sounds. |
 
 ## Asset Pipeline
 
@@ -114,7 +118,7 @@ This reference documents common issues encountered when using the Amplitude Audi
 | Cause | Solution |
 |-------|----------|
 | Codec not registered | Register the codec before `amEngine->Initialize()`. |
-| Wrong file extension | Ensure the file extension matches a registered codec. |
+| Unsupported file | Codecs recognize files by their content. Check the format of the file, whatever its extension. |
 | Sound files not loaded | Sound files need to be manually loaded after sound bank. |
 
 ## Memory
@@ -123,7 +127,6 @@ This reference documents common issues encountered when using the Amplitude Audi
 
 | Cause | Solution |
 |-------|----------|
-| Custom allocator missing `Free()` | Verify your allocator frees all memory. |
 | Sound banks not unloaded | Call `amEngine->UnloadSoundBank()` before `amEngine->Deinitialize()`. |
 | Objects not destroyed | Use `amdelete` / `ampooldelete` for all `amnew` / `ampoolnew` allocations. |
 
@@ -141,7 +144,6 @@ This reference documents common issues encountered when using the Amplitude Audi
 
 | Issue | Solution |
 |-------|----------|
-| No audio output | Request `AUDIO` permission in `AndroidManifest.xml`. |
 | High latency | Use the AAudio driver path in MiniAudio (enabled by default). |
 | Assets not found when packaged in the APK | Use `AssetManagerFileSystem` with a valid `AAssetManager*` to read assets bundled inside the APK. |
 
@@ -149,15 +151,14 @@ This reference documents common issues encountered when using the Amplitude Audi
 
 | Issue | Solution |
 |-------|----------|
-| No audio after backgrounding | Re-initialize the audio session when returning to foreground. |
-| High latency | Enable low-latency mode in the audio session category. |
+| No sound after a call | The engine starts the device again by itself once the interruption ends. Check that your game is still active. |
 
 ## Getting Help
 
 If your issue is not listed here:
 
 1. Check the [API Reference](../api/index.md) for detailed behavior.
-2. Enable verbose logging: `amLogInfo("...")` and review the output.
-3. Run with the Null driver to isolate audio device issues.
+2. Set a [logger](../integration/initializing-the-engine.md), and review its output.
+3. Run with the `null` driver to isolate audio device issues.
 4. Join the [Discord server](https://discord.gg/QR2uBpzJ5f) for community support.
 5. Open a [GitHub issue](https://github.com/AmplitudeAudio/sdk/issues) with a minimal reproduction.

@@ -8,22 +8,23 @@ This reference documents the fader curves built into the Amplitude Audio SDK. Fa
 
 ## Overview
 
-Amplitude includes eight built-in faders. All faders use a fast cubic Bézier curve evaluator with fixed endpoints at `(0, 0)` and `(1, 1)`.
+Amplitude includes nine built-in faders. All faders use a fast cubic Bézier curve evaluator with fixed endpoints at `(0, 0)` and `(1, 1)`.
 
 | Fader | Control Points `(x1, y1, x2, y2)` | Behavior |
 |-------|-----------------------------------|----------|
-| **Constant** | `(0, 0, 0, 0)` | Instant change; no transition. |
+| **Constant** | `(0, 0, 0, 0)` | Stays at the start value, then jumps to the end value once the duration has elapsed. |
 | **Linear** | `(0, 0, 1, 1)` | Constant rate of change. |
 | **Ease** | `(0.25, 0.1, 0.25, 1.0)` | Smooth start and end (CSS default). |
 | **EaseIn** | `(0.42, 0, 1.0, 1.0)` | Slow start, fast end. |
 | **EaseOut** | `(0, 0, 0.58, 1.0)` | Fast start, slow end. |
 | **EaseInOut** | `(0.42, 0, 0.58, 1.0)` | Slow start and end, fast middle. |
-| **Exponential** | `(0.9, 0.05, 0.95, 0.95)` | Sharp exponential curve. |
-| **SCurve** | `(0.4, 0.0, 0.6, 1.0)` | S-shaped sigmoid curve. |
+| **Exponential** | `(1.0, 0, 1.0, 1.0)` | Very slow start, sharp end. |
+| **SCurveSmooth** | `(0.64, 0, 0.36, 1.0)` | S-shaped curve. |
+| **SCurveSharp** | `(0.9, 0, 0.1, 1.0)` | S-shaped curve, with a steeper middle. |
 
 ## Curve Visualization
 
-The seven non-constant faders are cubic Béziers between `(0, 0)` and `(1, 1)`. The chart below plots each curve over `t ∈ [0, 1]`. The `Constant` fader is omitted because it is an instant step rather than a curve.
+The eight non-constant faders are cubic Béziers between `(0, 0)` and `(1, 1)`. The chart below plots each curve over `t ∈ [0, 1]`. The `Constant` fader is omitted because it is a step rather than a curve.
 
 ```vegalite
 {
@@ -116,12 +117,12 @@ AmReal64 value = instance->GetFromTime(currentTime);
 
 | Scenario | Recommended Fader | Reason |
 |----------|-------------------|--------|
-| UI button clicks | `Constant` or `Linear` | Immediate or fast feedback |
+| UI button clicks | `Linear` | Fast feedback, with a short duration |
 | Music crossfades | `EaseInOut` | Smooth, natural transition |
 | Bus ducking (fade down) | `EaseIn` | Gentle reduction |
 | Bus ducking (restore) | `EaseOut` | Gentle return |
 | Explosion impacts | `Exponential` | Aggressive, punchy |
-| Ambient fade-ins | `SCurve` | Slow, imperceptible start |
+| Ambient fade-ins | `SCurveSmooth` | Slow, imperceptible start |
 | Cinematic transitions | `Ease` | Balanced, polished feel |
 
 ## Custom Faders

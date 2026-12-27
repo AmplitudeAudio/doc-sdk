@@ -41,10 +41,6 @@ Marks the end of the pipeline. Sends audio to the audio device.
 
 Applies distance-based gain attenuation using the sound's assigned attenuation model.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `attenuation` | float | Output gain after applying the curve (read-only). |
-
 ```json
 { "id": 2, "name": "Attenuation", "consume": [1] }
 ```
@@ -59,9 +55,11 @@ Pans a source to the pipeline's output speaker layout (stereo, quad, 5.1 or 7.1)
 
 Panning is constant-power: a centred mono source reaches each side at -3.01 dB. A multichannel source plays at its [`spread`](../project/sound.md#spread) width, at unity on its own channels.
 
+This node leaves the sounds with the `HRTF` spatialization to the Ambisonic nodes. It renders them only when the pipeline can't: see [Rendering HRTF Sounds](../project/pipeline.md#rendering-hrtf-sounds). `StereoPanning` is another name of this node.
+
 ### AmbisonicPanningNode
 
-Encodes a mono source into Ambisonic B-Format channels based on 3D position.
+Encodes the sounds with the `HRTF` spatialization into Ambisonic B-Format channels, based on their 3D position. Each channel of a multichannel sound is placed according to its [`spread`](../project/sound.md#spread). The [`panning_mode`](../project/engine-config.md#panning_mode) sets the Ambisonic order.
 
 ```json
 { "id": 4, "name": "AmbisonicPanning", "consume": [2] }
@@ -83,6 +81,14 @@ Decodes Ambisonic B-Format to binaural stereo using HRIR convolution.
 { "id": 6, "name": "AmbisonicBinauralDecoder", "consume": [5] }
 ```
 
+### AmbisonicSpeakerDecoderNode
+
+Decodes Ambisonic B-Format to the speaker layout of the output. Use it instead of `AmbisonicBinauralDecoder` when the game plays on speakers: see [Surround Output Setup](../integration/surround-output-setup.md).
+
+```json
+{ "id": 6, "name": "AmbisonicSpeakerDecoder", "consume": [5] }
+```
+
 ### AmbisonicMixerNode
 
 Mixes multiple Ambisonic streams together.
@@ -93,7 +99,7 @@ Mixes multiple Ambisonic streams together.
 
 ### MixerNode
 
-Mixes multiple streams of the pipeline's output channel layout together.
+Mixes multiple streams of the pipeline's output channel layout together. `StereoMixer` is another name of this node.
 
 ```json
 { "id": 8, "name": "Mixer", "consume": [3, 6] }
@@ -103,7 +109,7 @@ Mixes multiple streams of the pipeline's output channel layout together.
 
 ### EnvironmentEffectNode
 
-Applies the environment's assigned effect to sounds inside the zone.
+Applies the environment's assigned effect to sounds inside the zone. The node only gives the processed sound, scaled by the amount of the environment the sound is in: mix it with the direct sound, as the default pipeline does.
 
 ```json
 { "id": 9, "name": "EnvironmentEffect", "consume": [2] }
@@ -111,15 +117,23 @@ Applies the environment's assigned effect to sounds inside the zone.
 
 ### NearFieldEffectNode
 
-Simulates near-field pressure effects for very close sources.
+Boosts the low frequencies of the sources closer than 1 meter to the listener, up to the [`near_field_gain`](../project/sound.md#near_field_gain) of the sound. The node only gives what is added: mix it with the direct sound.
 
 ```json
 { "id": 10, "name": "NearFieldEffect", "consume": [2] }
 ```
 
+### AirAbsorptionNode
+
+Lowers three frequency bands according to the distance between the sound and the listener, as set in the `air_absorption` property of its [attenuation model](../project/attenuation-model.md).
+
+```json
+{ "id": 20, "name": "AirAbsorption", "consume": [2] }
+```
+
 ### ReflectionsNode
 
-Computes early reflections based on room geometry.
+Computes early reflections based on room geometry. The output is an Ambisonic stream: connect it to an `AmbisonicRotator`, then to a decoder.
 
 ```json
 { "id": 11, "name": "Reflections", "consume": [1] }
@@ -127,7 +141,9 @@ Computes early reflections based on room geometry.
 
 ### ReverbNode
 
-Applies late reverberation based on room materials and dimensions, through a pluggable reverb algorithm. The room's surface areas and volume set the algorithm's normalized room-size parameter, and its wall materials' absorption coefficients, averaged, set the absorption parameter.
+Applies late reverberation based on room materials and dimensions, through a pluggable reverb algorithm. The reverberation lasts longer in larger rooms, and in rooms whose walls absorb less, up to 10 seconds. A room whose walls are all `Transparent` does not reverberate.
+
+The algorithm receives the mean distance the sound travels between two walls (4 times the volume of the room, divided by the area of its walls), and the part of the energy the walls absorb.
 
 ```json
 { "id": 12, "name": "Reverb", "consume": [1] }
@@ -145,7 +161,7 @@ See the [Custom Reverb Tutorial](../tutorials/custom-reverb.md) to register your
 
 ### OcclusionNode
 
-Applies frequency-dependent low-pass filtering based on the entity's occlusion value.
+Applies a gain and a low-pass filter based on the occlusion of the entity, using the curves of the [`occlusion`](../project/engine-config.md#occlusion) setting of the engine. This node applies the directivity of the entity and of the listener too.
 
 ```json
 { "id": 13, "name": "Occlusion", "consume": [2] }
@@ -153,7 +169,7 @@ Applies frequency-dependent low-pass filtering based on the entity's occlusion v
 
 ### ObstructionNode
 
-Applies low-pass filtering based on the entity's obstruction value.
+Applies a gain and a low-pass filter based on the obstruction of the entity, using the curves of the [`obstruction`](../project/engine-config.md#obstruction) setting of the engine.
 
 ```json
 { "id": 14, "name": "Obstruction", "consume": [2] }
@@ -163,21 +179,21 @@ Applies low-pass filtering based on the entity's obstruction value.
 
 ### LimiterNode
 
-Prevents clipping by limiting peak amplitude.
+Limits the peaks of one sound. The final mix has [its own limiter](../deep-dive/concepts.md#output-stage), which is always active.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `threshold` | dB | Level above which limiting begins. |
-| `attack` | ms | Time to respond to peaks. |
-| `release` | ms | Time to return to unity gain. |
+| Index | Parameter | Range | Description |
+|-------|-----------|-------|-------------|
+| 0 | Threshold | -60 to 0 dB | Level above which limiting begins. |
+| 1 | Attack | 0.1 to 100 ms | Time to respond to peaks. |
+| 2 | Release | 20 to 2000 ms | Time to return to unity gain. |
 
 ```json
-{ "id": 15, "name": "Limiter", "consume": [8] }
+{ "id": 15, "name": "Limiter", "consume": [8], "parameters": [-3.0, 1.0, 100.0] }
 ```
 
 ### ClampNode
 
-Hard-clips samples to a maximum amplitude.
+Clips the samples at full scale, from -1 to 1.
 
 ```json
 { "id": 16, "name": "Clamp", "consume": [15] }
@@ -185,7 +201,7 @@ Hard-clips samples to a maximum amplitude.
 
 ### HardClipNode
 
-Applies aggressive hard clipping (distortion).
+Clips the samples at full scale, from -1 to 1, like `Clamp`.
 
 ```json
 { "id": 17, "name": "HardClip", "consume": [15] }
@@ -193,7 +209,7 @@ Applies aggressive hard clipping (distortion).
 
 ### RoundoffClipNode
 
-Applies softer roundoff clipping.
+Applies a softer clipping: the peaks are rounded before they reach full scale. The output never goes above 0.986.
 
 ```json
 { "id": 18, "name": "RoundoffClip", "consume": [15] }
@@ -201,7 +217,7 @@ Applies softer roundoff clipping.
 
 ## Default Pipeline
 
-The default pipeline shipped with Amplitude combines most of these nodes:
+The `default` pipeline of the sample project combines most of these nodes:
 
 ```json
 {
@@ -211,20 +227,22 @@ The default pipeline shipped with Amplitude combines most of these nodes:
     { "id": 1, "name": "Input", "consume": [] },
     { "id": 2, "name": "Attenuation", "consume": [1] },
     { "id": 3, "name": "Occlusion", "consume": [2] },
+    { "id": 20, "name": "AirAbsorption", "consume": [3] },
     { "id": 4, "name": "SpeakerPanning", "consume": [17] },
-    { "id": 5, "name": "AmbisonicPanning", "consume": [3] },
-    { "id": 6, "name": "NearFieldEffect", "consume": [3] },
+    { "id": 5, "name": "AmbisonicPanning", "consume": [17] },
+    { "id": 6, "name": "NearFieldEffect", "consume": [20] },
     { "id": 7, "name": "AmbisonicMixer", "consume": [18] },
     { "id": 8, "name": "Mixer", "consume": [4, 6, 10, 12, 14] },
     { "id": 10, "name": "AmbisonicBinauralDecoder", "consume": [7] },
-    { "id": 11, "name": "Reflections", "consume": [1] },
-    { "id": 12, "name": "AmbisonicBinauralDecoder", "consume": [11] },
+    { "id": 11, "name": "Reflections", "consume": [3] },
+    { "id": 12, "name": "AmbisonicBinauralDecoder", "consume": [19] },
     { "id": 13, "name": "HardClip", "consume": [8] },
-    { "id": 14, "name": "Reverb", "consume": [1] },
-    { "id": 15, "name": "Obstruction", "consume": [3] },
-    { "id": 16, "name": "EnvironmentEffect", "consume": [3] },
+    { "id": 14, "name": "Reverb", "consume": [3] },
+    { "id": 15, "name": "Obstruction", "consume": [20] },
+    { "id": 16, "name": "EnvironmentEffect", "consume": [20] },
     { "id": 17, "name": "Mixer", "consume": [15, 16] },
     { "id": 18, "name": "AmbisonicRotator", "consume": [5] },
+    { "id": 19, "name": "AmbisonicRotator", "consume": [11] },
     { "id": 9, "name": "Output", "consume": [13] }
   ]
 }
