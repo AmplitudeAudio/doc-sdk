@@ -8,7 +8,7 @@ Amplitude can render directly to quad, 5.1 or 7.1 speaker layouts. This guide wa
 
 ## Step 1: Pick an Output Layout
 
-Set [`output.channels`](../project/engine-config.md#channels) in your engine configuration:
+Set [`output.channels`](../project/engine-config.md#channels) in your engine configuration. The configurations of this page are excerpts:
 
 ```json {title="pc.config.json"}
 {
@@ -27,7 +27,7 @@ amLogInfo("Rendering to %d channels", layout.GetChannelCount());
 
 ## Step 2: Use a Pipeline That Decodes to Speakers
 
-Picking a layout only changes how many channels the mixer renders — the pipeline still decides how the Ambisonic bed gets there. The default pipeline uses [`AmbisonicBinauralDecoder`](../reference/pipeline-nodes.md#ambisonicbinauraldecodernode), which decodes to binaural stereo for headphones; on a non-stereo output it only fills the left and right channels and warns once.
+Picking a layout only changes how many channels the mixer renders — the pipeline still decides how the Ambisonic streams get there. The default pipeline uses [`AmbisonicBinauralDecoder`](../reference/pipeline-nodes.md#ambisonicbinauraldecodernode), which decodes to binaural stereo for headphones; on a non-stereo output it only fills the left and right channels and warns once.
 
 For a speaker layout, use a pipeline built on [`AmbisonicSpeakerDecoder`](../reference/pipeline-nodes.md) instead, which decodes with an AllRAD (ITU-R BS.2127 style) matrix built for the pipeline's actual output layout. The `surround` pipeline in the sample project is the `default` pipeline with its binaural decoder nodes swapped for speaker decoder ones — point your [`mixer.pipeline`](../project/engine-config.md#pipeline) at it, or a pipeline derived from it:
 

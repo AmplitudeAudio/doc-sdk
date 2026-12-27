@@ -8,14 +8,14 @@ This guide explains how to set up Ambisonic spatialization in your Amplitude pro
 
 ## What is Ambisonics?
 
-Ambisonics represents a 3D sound field using spherical harmonics. Unlike traditional channel-based audio (stereo, 5.1, 7.1), Ambisonics is **decoder-agnostic**: you encode the sound field once, then decode it for any speaker layout or headphone setup.
+Ambisonics represents a 3D sound field using spherical harmonics. Unlike traditional channel-based audio (stereo, 5.1, 7.1), Ambisonics is **decoder-agnostic**: the encoding of a sound does not depend on the output. The decoder adapts it to a speaker layout, or to headphones.
 
 Amplitude supports:
 
 - **First to third order** Ambisonics (higher order = better spatial resolution)
 - **SN3D/AmbiX** normalization with ACN channel ordering
 - **Binaural decoding** via HRIR convolution for headphones
-- **Speaker decoding** for multi-channel setups (mono, stereo, 5.1, 7.1, cube, dodecahedron)
+- **Speaker decoding** for the layouts of the engine (mono, stereo, quad, 5.1, 7.1)
 - **Ambisonic rotation** to follow listener head orientation
 
 ## Step 1: Choose Your Pipeline
@@ -30,7 +30,7 @@ Amplitude's default pipeline already includes Ambisonic processing. For a custom
     { "id": 1, "name": "Input", "consume": [] },
     { "id": 2, "name": "Attenuation", "consume": [1] },
     { "id": 3, "name": "Occlusion", "consume": [2] },
-    { "id": 4, "name": "SpeakerPanning", "consume": [2] },
+    { "id": 4, "name": "SpeakerPanning", "consume": [3] },
     { "id": 5, "name": "AmbisonicPanning", "consume": [3] },
     { "id": 6, "name": "NearFieldEffect", "consume": [3] },
     { "id": 7, "name": "AmbisonicRotator", "consume": [5] },
@@ -46,10 +46,11 @@ Amplitude's default pipeline already includes Ambisonic processing. For a custom
 
 | Node | Purpose |
 |------|---------|
-| `AmbisonicPanning` | Encodes a mono sound source into the Ambisonic sound field based on its 3D position. |
+| `AmbisonicPanning` | Encodes the sound into an Ambisonic sound field, based on its 3D position. |
 | `AmbisonicRotator` | Rotates the Ambisonic field to match listener head orientation. |
-| `AmbisonicMixer` | Mixes multiple Ambisonic streams together. |
+| `AmbisonicMixer` | Mixes the Ambisonic streams of the pipeline together. |
 | `AmbisonicBinauralDecoder` | Decodes the Ambisonic field to binaural stereo using HRIR convolution. |
+| `AmbisonicSpeakerDecoder` | Decodes the Ambisonic field to the speakers of the output. Use it instead of the binaural decoder without headphones. |
 
 ## Step 2: Configure Sound Objects
 
@@ -62,7 +63,7 @@ Set the spatialization mode to `HRTF` for sounds that should be encoded into the
   "path": "sounds/wind.wav",
   "spatialization": "HRTF",
   "attenuation": 2,
-  "bus": "ambience"
+  "bus": 3
 }
 ```
 
@@ -70,7 +71,7 @@ The `AmbisonicPanning` node in the pipeline will pick up these sounds and encode
 
 ## Step 3: Configure the Engine
 
-Ensure your engine config supports the required channel counts. For third-order Ambisonics, you need 16 channels internally:
+The `panning_mode` of the mixer sets the Ambisonic order: 1st with `BinauralLowQuality`, 2nd with `BinauralMediumQuality`, and 3rd with `BinauralHighQuality`. This is an excerpt of an [engine configuration](../project/engine-config.md):
 
 ```json
 {
@@ -93,7 +94,7 @@ Ensure your engine config supports the required channel counts. For third-order 
 ```
 
 !!! note "Speaker output"
-    For speaker arrays instead of headphones, set `panning_mode` to `Stereo` and use the `SpeakerPanning` and `Mixer` nodes in your pipeline instead of the Ambisonic binaural chain.
+    For speakers instead of headphones, use a pipeline with `AmbisonicSpeakerDecoder` nodes, like the `surround` pipeline of the sample project. See [Surround Output Setup](surround-output-setup.md).
 
 ## Step 4: Update Listeners in Your Game Loop
 
@@ -111,7 +112,7 @@ The `AmbisonicRotator` node applies a spherical harmonic rotation matrix so that
 
 ## Output Channel Presets
 
-The engine's `output` configuration accepts the following `ePlaybackOutputChannels` values to control how many output channels the audio device uses:
+The engine's [`output.channels`](../project/engine-config.md#channels) setting accepts the following values to control how many output channels the audio device uses:
 
 | Preset | Channels | Description |
 |--------|----------|-------------|
@@ -122,7 +123,7 @@ The engine's `output` configuration accepts the following `ePlaybackOutputChanne
 | `Surround_7_1` | 8 | Standard 7.1 surround |
 
 !!! note
-    The output channel layouts above are the only values exposed by `ePlaybackOutputChannels` in `Core/Device.h`. The `panning_mode` (Stereo / Binaural*) controls how Ambisonic decoding maps onto these channels — see [`AmbisonicBinauralDecoder`](../api/group__mixer.md) for the underlying virtual-loudspeaker arrays.
+    `Default` uses the layout of the audio device. The binaural decoder always renders two channels: with more, it fills the left and right ones only.
 
 ## B-Format Channels
 
@@ -135,7 +136,7 @@ Amplitude uses ACN channel ordering with SN3D normalization:
 | 2nd | 9 | W, Y, Z, X, V, T, R, S, U |
 | 3rd | 16 | W, Y, Z, X, V, T, R, S, U, Q, O, M, K, L, N, P |
 
-When working with external Ambisonic content, ensure it uses ACN/SN3D (AmbiX) convention. Content in FuMa or N3D format should be converted first.
+Keep this order in mind if you write a [pipeline node](../tutorials/custom-pipeline-node.md) which reads or writes Ambisonic streams.
 
 ## Performance Considerations
 
@@ -149,15 +150,16 @@ Higher orders improve spatial resolution but increase CPU usage for encoding, ro
 
 ## Combining Ambisonics with HRTF
 
-For headphone output, Amplitude uses **Ambisonic binauralization**: sounds are encoded into Ambisonics, rotated, and then decoded to binaural stereo via HRIR convolution. This approach has several advantages over direct HRTF panning:
+For headphone output, Amplitude uses **Ambisonic binauralization**: sounds are encoded into Ambisonics, rotated, and then decoded to binaural stereo via HRIR convolution. This approach has several advantages over convolving each sound with the HRIRs of its direction:
 
-- **Consistent spatial quality** regardless of source count
-- **Natural blending** of multiple overlapping sources
-- **Efficient rotation** (rotate the field once, not each source)
-- **Support for pre-encoded Ambisonic beds** (ambient recordings, reverbs)
+- **Smooth movements**: the filters never change while a sound or the listener moves
+- **Predictable cost**: it depends on the Ambisonic order, not on the movement
+- **Width**: all the channels of a multichannel sound share the same decoder
+
+See [HRTF and Binaural Audio](../deep-dive/hrtf-binaural.md#how-amplitude-renders-binaural-audio) for how it works.
 
 ## Next Steps
 
 - Review the [Pipeline Reference](../project/pipeline.md) for node configuration details.
 - Learn about [HRTF setup](hrtf-setup.md) for binaural decoding.
-- Explore the [AmbisonicBinauralDecoder API Reference](../api/group__mixer.md).
+- See the [Built-in Pipeline Nodes](../reference/pipeline-nodes.md#spatial-nodes) reference.

@@ -31,11 +31,8 @@ The memory manager must be initialized before any other Amplitude subsystem:
 
 int main()
 {
-    // Initialize with default settings
+    // Initialize with the default allocator
     MemoryManager::Initialize();
-
-    // Or initialize with custom allocator
-    MemoryManager::Initialize(std::make_unique<MyCustomAllocator>());
 }
 ```
 
@@ -101,10 +98,19 @@ for (AmUInt32 i = 0; i < eMemoryPoolKind_COUNT; ++i)
 
 ### Enabling Statistics
 
-Statistics tracking is enabled by default unless you define `AM_NO_MEMORY_STATS` at compile time. Disabling statistics reduces overhead slightly:
+The debug builds of the SDK have the statistics. The release builds don't, unless you build them with the `memory_stats` option:
 
-```cmake
-target_compile_definitions(my_target PRIVATE AM_NO_MEMORY_STATS)
+```bash
+xmake f -m release --memory_stats=y
+xmake
+```
+
+`GetStats()` does not exist when the statistics are disabled. Check `AM_NO_MEMORY_STATS`, which the CMake script and the XMake package of the SDK define for you:
+
+```cpp
+#if !defined(AM_NO_MEMORY_STATS)
+// ... read the statistics
+#endif
 ```
 
 ## Scoped Allocations
@@ -123,50 +129,82 @@ Use `ScopedMemoryAllocation` for temporary buffers that should be freed automati
 
 ## Custom Allocators
 
-You can provide a custom `MemoryAllocator` implementation:
+You can provide a custom `MemoryAllocator` implementation. The engine frees aligned and regular blocks with the same `Free()` method, so the allocator must accept both. This one keeps the size of each block and its original address before the block:
 
 ```cpp
 class MyAllocator final : public MemoryAllocator
 {
+    struct Header
+    {
+        void* block;
+        AmSize size;
+    };
+
+    static constexpr AmUInt32 kDefaultAlignment = alignof(std::max_align_t);
+
 public:
     AmVoidPtr Malloc(eMemoryPoolKind pool, AmSize size) override
     {
-        return std::malloc(size);
+        return Malign(pool, size, kDefaultAlignment);
     }
 
     AmVoidPtr Malign(eMemoryPoolKind pool, AmSize size, AmUInt32 alignment) override
     {
-        return aligned_alloc(alignment, size);
+        alignment = AM_MAX(alignment, kDefaultAlignment);
+
+        void* block = std::malloc(size + sizeof(Header) + alignment);
+        if (block == nullptr)
+            return nullptr;
+
+        const auto start = reinterpret_cast<std::uintptr_t>(block) + sizeof(Header);
+        const auto address = (start + alignment - 1) & ~static_cast<std::uintptr_t>(alignment - 1);
+
+        auto* header = reinterpret_cast<Header*>(address) - 1;
+        header->block = block;
+        header->size = size;
+
+        return reinterpret_cast<void*>(address);
     }
 
     AmVoidPtr Realloc(eMemoryPoolKind pool, AmVoidPtr address, AmSize size) override
     {
-        return std::realloc(address, size);
+        return Realign(pool, address, size, kDefaultAlignment);
     }
 
     AmVoidPtr Realign(eMemoryPoolKind pool, AmVoidPtr address, AmSize size, AmUInt32 alignment) override
     {
-        auto* newPtr = Malign(pool, size, alignment);
-        std::memcpy(newPtr, address, size); // Simplified; real impl would copy old size
-        Free(pool, address);
-        return newPtr;
+        AmVoidPtr result = Malign(pool, size, alignment);
+
+        if (address != nullptr && result != nullptr)
+        {
+            std::memcpy(result, address, AM_MIN(size, SizeOf(pool, address)));
+            Free(pool, address);
+        }
+
+        return result;
     }
 
     void Free(eMemoryPoolKind pool, AmVoidPtr address) override
     {
-        std::free(address);
+        if (address != nullptr)
+            std::free((static_cast<Header*>(address) - 1)->block);
     }
 
     AmSize SizeOf(eMemoryPoolKind pool, AmVoidPtr address) override
     {
-        // Platform-specific; return 0 if unsupported
-        return 0;
+        return address != nullptr ? (static_cast<Header*>(address) - 1)->size : 0;
     }
 };
+```
 
-// Use it
+Give it to the memory manager when you initialize it:
+
+```cpp
 MemoryManager::Initialize(std::make_unique<MyAllocator>());
 ```
+
+!!! warning
+    Several threads allocate memory at the same time, so your allocator must be thread-safe.
 
 ## Performance Tips
 
@@ -175,29 +213,25 @@ MemoryManager::Initialize(std::make_unique<MyAllocator>());
 | Use `ampoolmalloc` instead of `malloc` | Enables statistics tracking and pool isolation |
 | Pre-allocate large buffers | Avoids runtime allocation during gameplay |
 | Use `ScopedMemoryAllocation` for temp data | Prevents leaks and reduces manual free calls |
-| Enable `AM_NO_MEMORY_STATS` on release | Slight reduction in allocation overhead |
+| Use the release build of the SDK | Allocations are not tracked, which makes them faster |
 | Align audio buffers to 32 bytes | Enables SIMD optimizations in the mixer |
 
 ## Memory Budgets
 
-While Amplitude does not enforce hard memory limits per pool, you can implement budgeting in your custom allocator:
+Amplitude does not enforce memory limits. A custom allocator can count the memory each pool uses, and tell you when it goes above the budget you planned:
 
 ```cpp
-AmVoidPtr MyAllocator::Malloc(eMemoryPoolKind pool, AmSize size)
-{
-    if (mCurrentUsage + size > mBudget)
-    {
-        amLogError("Memory budget exceeded!");
-        return nullptr;
-    }
-    mCurrentUsage += size;
-    return std::malloc(size);
-}
+// In MyAllocator::Malign(), once the block is allocated
+if (_used[pool].fetch_add(size) + size > _budget[pool])
+    _overBudget[pool] = true; // Report it from your game loop
+
+// In MyAllocator::Free()
+_used[pool] -= SizeOf(pool, address);
 ```
 
-Future versions of Amplitude will include built-in memory budget enforcement.
+Don't return `nullptr` to enforce a budget: the engine expects its allocations to succeed.
 
 ## Next Steps
 
 - Review the [Memory Management API Reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_memory_manager.md).
-- Learn how to implement [custom allocators](../tutorials/custom-codec.md) in your codecs.
+- Learn how [memory management](../deep-dive/memory-management.md) works in Amplitude.

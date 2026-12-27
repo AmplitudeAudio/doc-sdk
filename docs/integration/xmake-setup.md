@@ -14,7 +14,9 @@ The Amplitude Audio SDK and its official plugins are published as [XMake](https:
 | `amplitudeaudiosdk`           | The core Amplitude Audio SDK.          |
 | `amplitude-plugin-vorbis`     | Official Vorbis/OGG codec plugin.      |
 | `amplitude-plugin-flac`       | Official FLAC codec plugin.            |
-| `amplitude-plugin-profiler`   | Official profiler plugin.              |
+| `amplitude-plugin-libsamplerate` | Official resampler plugin, based on libsamplerate. |
+
+XMake 3.0.4 or later is required.
 
 ## Register the repository
 
@@ -38,24 +40,40 @@ Add the SDK as a project requirement in `xmake.lua`:
 add_requires("amplitudeaudiosdk")
 ```
 
-You can also pin a specific version, or override the default `shared` library configuration:
+You can also pin a specific version:
 
 ```lua
--- Pin a specific version
 add_requires("amplitudeaudiosdk 1.0.0")
+```
 
--- Build as a static library (disables runtime plugin loading)
-add_requires("amplitudeaudiosdk", { configs = { shared = false } })
+### Shared or static
+
+The packages are static libraries by default, like the other packages of XMake. To build shared libraries, set `shared` for the SDK **and** for all its plugins:
+
+```lua
+add_requires("amplitudeaudiosdk", "amplitude-plugin-vorbis", { configs = { shared = true } })
 ```
 
 !!! warning
-    Linking against the static library prevents the engine from loading plugins at runtime. Use the default `shared` configuration if your project needs dynamic plugin loading (e.g. the official Vorbis or FLAC codecs).
+    Use the same value for the SDK and its plugins. Otherwise, the game and the plugins each have their own copy of the engine, and the plugins have no effect. iOS and Android games must use the static libraries.
+
+### Windows runtime
+
+On Windows, the SDK uses the `MD` runtime, even in debug builds. Your project and all its packages must use it too:
+
+```lua
+set_runtimes("MD")
+add_requireconfs("*", { configs = { runtimes = "MD" } })
+```
+
+### Use it in a target
 
 Then attach the package to the targets that need it:
 
 ```lua
 target("my_game")
     set_kind("binary")
+    set_languages("c++20")
     add_files("src/*.cpp")
     add_packages("amplitudeaudiosdk")
 ```
@@ -69,11 +87,50 @@ add_requires("amplitudeaudiosdk", "amplitude-plugin-vorbis", "amplitude-plugin-f
 
 target("my_game")
     set_kind("binary")
+    set_languages("c++20")
     add_files("src/*.cpp")
     add_packages("amplitudeaudiosdk", "amplitude-plugin-vorbis", "amplitude-plugin-flac")
 ```
 
-At runtime you still need to call `Engine::LoadPlugin()` for each plugin (see [Dynamic Plugins](dynamic-plugins.md)).
+Then add them to the engine, before you initialize it (see [Plugins](dynamic-plugins.md)). The static plugins are referenced once at global scope, and registered with a single call:
+
+```cpp
+AM_STATIC_LINK_PLUGIN(VorbisCodec)
+AM_STATIC_LINK_PLUGIN(FlacCodec)
+
+// Before amEngine->Initialize()
+Engine::RegisterStaticPlugins();
+```
+
+The shared plugins are loaded one by one:
+
+```cpp
+Engine::LoadPlugin(AM_OS_STRING("AmplitudeCodecVorbis"));
+Engine::LoadPlugin(AM_OS_STRING("AmplitudeCodecFlac"));
+```
+
+`LoadPlugin()` searches next to the executable first. Copy the shared libraries there after the build:
+
+```lua
+target("my_game")
+    if is_plat("linux") then
+        add_rpathdirs("$ORIGIN")
+    elseif is_plat("macosx") then
+        add_rpathdirs("@loader_path")
+    end
+
+    after_build(function(target)
+        for _, pkg in ipairs(target:orderpkgs()) do
+            if pkg:name():startswith("amplitude") then
+                for _, file in ipairs(pkg:libraryfiles()) do
+                    if file:endswith(".dll") or file:endswith(".so") or file:endswith(".dylib") then
+                        os.vcp(file, target:targetdir())
+                    end
+                end
+            end
+        end
+    end)
+```
 
 ## Install on demand without xmake.lua
 
@@ -98,4 +155,4 @@ xmake require --upgrade amplitudeaudiosdk
 
 - [CMake Setup](cmake-setup.md) — the equivalent flow for CMake-based projects.
 - [Initializing the Engine](initializing-the-engine.md) — the next step after the SDK is linked.
-- [Dynamic Plugins](dynamic-plugins.md) — how to load codec and DSP plugins at runtime.
+- [Plugins](dynamic-plugins.md) — how to add codec and DSP plugins to the engine.

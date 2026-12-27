@@ -4,15 +4,17 @@ description: Configure multiple simultaneous listeners for split-screen, multipl
 diataxis: how-to
 ---
 
-This guide explains how to set up and manage multiple listeners in Amplitude. Multiple listeners are essential for split-screen multiplayer, broadcast cameras, and any scenario where more than one point of audition exists in the game world.
+This guide explains how to set up and manage multiple listeners in Amplitude. Multiple listeners are useful for split-screen multiplayer, broadcast cameras, and any scenario where more than one point of audition exists in the game world.
 
 ## Overview
 
-By default, Amplitude creates one listener. You can create additional listeners and assign entities to specific listeners, allowing each listener to hear a tailored mix of the game audio.
+Amplitude does not create any listener for you: add the ones you need, up to the number set in the engine configuration.
+
+Each sound is rendered **once**, for a single listener. The engine chooses it according to the `listener_fetch_mode` setting. With `Nearest`, a sound close to the second player is heard from the point of view of the second player, and not at all from the one of the first player.
 
 ## Engine Configuration
 
-First, ensure the engine is configured to support multiple listeners:
+First, ensure the engine is configured to support multiple listeners. This is an excerpt of an [engine configuration](../project/engine-config.md#game):
 
 ```json
 {
@@ -26,18 +28,20 @@ First, ensure the engine is configured to support multiple listeners:
 | Option | Description |
 |--------|-------------|
 | `listeners` | Maximum number of simultaneous listeners. |
-| `listener_fetch_mode` | How entities choose which listener to use: `Nearest` or `First`. |
+| `listener_fetch_mode` | How the engine chooses the listener of each sound. |
 
 ### Listener Fetch Modes
 
 | Mode | Behavior |
 |------|----------|
-| `None` | No listener is fetched; all audio is muted but processing continues. |
-| `Nearest` | Each entity uses the closest listener for spatialization calculations. |
-| `Farthest` | Each entity uses the farthest listener. |
-| `Default` | All entities use the listener set via `Engine::SetDefaultListener()`. |
-| `First` | All entities use the first registered listener. |
-| `Last` | All entities use the last registered listener. |
+| `None` | No listener is fetched. The spatialized sounds are silent. |
+| `Nearest` | Each sound uses the closest listener. |
+| `Farthest` | Each sound uses the farthest listener. |
+| `Default` | All sounds use the listener set via `Engine::SetDefaultListener()`. |
+| `First` | All sounds use the first available listener. |
+| `Last` | All sounds use the last available listener. |
+
+Use `Nearest` for a split-screen game.
 
 ## Creating Listeners
 
@@ -77,10 +81,6 @@ player1.SetDirectivity(0.5f, 2.0f);
 player2.SetDirectivity(0.5f, 2.0f);
 ```
 
-## Assigning Entities to Listeners
-
-By default, the engine automatically assigns entities to the nearest listener based on `listener_fetch_mode`. You can override this behavior manually if needed by updating the entity's spatial relationship through the engine's internal state.
-
 ## Split-Screen Audio Example
 
 A typical split-screen setup:
@@ -95,24 +95,17 @@ void UpdateAudio()
     listener2.SetLocation(camera2.GetPosition());
     listener2.SetOrientation(camera2.GetOrientation());
 
-    // The engine automatically spatializes sounds for both listeners
-    // and mixes them into the final output
+    // Each sound is then rendered for the listener chosen by the engine
 }
 ```
 
 ## Output Routing
 
-Amplitude mixes all listener outputs into a single stereo (or multi-channel) stream. If you need per-listener output to separate audio devices, you must run separate engine instances or implement a custom driver that routes channels accordingly.
+All the sounds are mixed into a single output, whatever their listener. Amplitude can't give a separate output to each player.
 
 ## Performance Considerations
 
-Each additional listener increases CPU cost because:
-
-- Spatialization calculations run once per listener
-- HRTF/Ambisonic decoding processes one stream per listener
-- Bus mixing sums contributions from all listeners
-
-For most games, 2–4 listeners is practical. For more than 4 listeners, consider using `BinauralMediumQuality` or `Stereo` panning modes to reduce CPU load.
+Since each sound is rendered once, adding listeners costs almost nothing. The engine only compares their distances to choose one for each sound.
 
 ## Removing Listeners
 

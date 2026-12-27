@@ -8,7 +8,7 @@ This guide explains how to configure **bus ducking** in Amplitude. Ducking autom
 
 ## Overview
 
-Ducking is configured in the **buses file** (`*.buses.json`). When a bus with `duck_buses` entries starts playing a sound, the target buses are faded down. When the sound stops, the target buses fade back up.
+Ducking is configured in the **buses file** (`*.buses.json`). When a bus with `duck_buses` entries starts playing a sound, the target buses are faded down. When the last sound of that bus ends, the target buses fade back up.
 
 ## Basic Ducking Setup
 
@@ -123,7 +123,7 @@ However, the declarative ducking system in the buses file is preferred because i
 
 ## Multiple Ducking Sources
 
-When multiple buses try to duck the same target, the most aggressive duck (lowest target gain) wins. When all ducking sources stop, the target bus fades back to its normal gain.
+When multiple buses try to duck the same target, the lowest target gain wins. A `target_gain` above `1.0` boosts the target instead: the highest one wins, and it is multiplied with the lowest one below `1.0`. When all ducking sources stop, the target bus fades back to its normal gain.
 
 ## Best Practices
 

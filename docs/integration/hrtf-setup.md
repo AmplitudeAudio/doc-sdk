@@ -50,11 +50,11 @@ The `amir` tool will:
 4. Output an optimized `.amir` file for runtime use
 
 !!! tip "Sample rate matching"
-    For best performance, generate the `.amir` file at the same sample rate as your engine output (e.g., 48000 Hz). Mismatched sample rates will trigger runtime resampling.
+    For best performance, generate the `.amir` file at the same sample rate as your engine output (e.g., 48000 Hz). The HRIRs are used as they are: with another sample rate, the filters are shifted in frequency, and the sounds seem misplaced.
 
 ## Step 2: Configure the Engine
 
-Add the HRTF section to your engine configuration file:
+Add the HRTF section to your engine configuration file. This is an excerpt, see the [reference](../project/engine-config.md) for the other sections:
 
 ```json
 {
@@ -82,7 +82,7 @@ Add the HRTF section to your engine configuration file:
 | Option | Values | Description |
 |--------|--------|-------------|
 | `amir_file` | File path | Path to the `.amir` HRIR sphere file. |
-| `hrir_sampling` | `NearestNeighbor`, `Bilinear` | Sampling method for HRIR lookup. `Bilinear` is smoother but slightly more expensive. |
+| `hrir_sampling` | `NearestNeighbor`, `Bilinear` | Sampling method for HRIR lookup. `Bilinear` is more accurate. |
 
 ### Panning Modes
 
@@ -90,14 +90,14 @@ Choose a binaural panning mode in the mixer configuration:
 
 | Mode | Description | Use Case |
 |------|-------------|----------|
-| `Stereo` | Standard stereo panning | Speakers, no spatialization |
-| `BinauralLowQuality` | Fast HRTF with lower accuracy | Performance-constrained devices |
-| `BinauralMediumQuality` | Balanced quality and speed | Mobile devices |
-| `BinauralHighQuality` | Full HRTF convolution | Desktop, high-end experiences |
+| `Stereo` | Standard panning, without HRTF | Speakers |
+| `BinauralLowQuality` | HRTF through 1st-order Ambisonics | Performance-constrained devices |
+| `BinauralMediumQuality` | HRTF through 2nd-order Ambisonics | Mobile devices |
+| `BinauralHighQuality` | HRTF through 3rd-order Ambisonics | Desktop, high-end experiences |
 
 ## Step 3: Configure Sound Objects for HRTF
 
-Ensure your sound objects use `HRTF` spatialization:
+Ensure your sound objects use `HRTF` spatialization. This is an excerpt of a [sound](../project/sound.md):
 
 ```json
 {
@@ -177,9 +177,7 @@ eHRIRSphereSamplingMode mode = amEngine->GetHRIRSphereSamplingMode();
 | Factor | Impact | Recommendation |
 |--------|--------|----------------|
 | HRIR length | Longer IRs = more convolution CPU cost | Use 128–512 sample IRs for games |
-| Vertex count | More vertices = smoother spatialization | 1000–5000 vertices is usually sufficient |
-| Sampling mode | `Bilinear` is ~2× more expensive than `NearestNeighbor` | Use `NearestNeighbor` on mobile |
-| Panning mode | `BinauralHighQuality` applies full convolution | Use `BinauralMediumQuality` for 20+ simultaneous sources |
+| Panning mode | A higher quality has more channels to convolve | Lower it if you play many sounds with the `HRTF` spatialization |
 
 ## Troubleshooting
 
@@ -187,11 +185,11 @@ eHRIRSphereSamplingMode mode = amEngine->GetHRIRSphereSamplingMode();
 |-------|-------|----------|
 | No spatialization | `spatialization` set to `None` or `Position` | Change to `HRTF` in the sound asset |
 | Flat sound | `panning_mode` set to `Stereo` | Change to `BinauralHighQuality` |
-| Crackling | HRIR sample rate mismatches output rate | Regenerate `.amir` at the engine output sample rate |
+| Sounds seem misplaced or colored | The sample rate of the HRIRs is not the one of the output | Regenerate `.amir` at the engine output sample rate |
 | Front/back confusion | HRIR dataset lacks elevation resolution | Use SADIE or high-resolution SOFA data |
 
 ## Next Steps
 
-- Learn about [ambisonic spatialization](ambisonic-setup.md) for speaker-based VR setups.
+- Learn about [ambisonic spatialization](ambisonic-setup.md), and how to [render to speakers](surround-output-setup.md).
 - Explore the [HRIRSphere API Reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_h_r_i_r_sphere.md).
 - Learn how to build custom HRIR datasets with the [`amir` CLI tool](../reference/cli-tools.md#amir).

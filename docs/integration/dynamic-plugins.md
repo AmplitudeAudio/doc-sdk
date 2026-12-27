@@ -1,101 +1,64 @@
 ---
-title: Dynamic Plugins
-description: Load and use dynamic plugins at runtime to extend codec, driver, filter, and fader support.
+title: Plugins
+description: Load shared plugins at runtime, or link static ones, to add codecs, drivers, filters, faders, and more to the engine.
 diataxis: how-to
 ---
 
-This guide explains how to load and use **dynamic plugins** with Amplitude. Dynamic plugins are shared libraries (`.dll` on Windows, `.so` on Linux, `.dylib` on macOS) that extend the engine with new codecs, drivers, filters, faders, or pipeline nodes at runtime.
+This guide explains how to use **plugins** with Amplitude. A plugin is a library that extends the engine with new codecs, drivers, filters, faders, resamplers, reverbs, or pipeline nodes.
 
-## Overview
+| | Shared plugins | Static plugins |
+|---|---|---|
+| **Platforms** | Windows, Linux, macOS | All |
+| **Amplitude library** | Must be shared | Must be static |
+| **Added with** | `Engine::LoadPlugin()` | `AM_STATIC_LINK_PLUGIN()`, then `Engine::RegisterStaticPlugins()` |
 
-Dynamic plugins are supported on **desktop platforms only** (Windows, Linux, macOS). On mobile platforms (iOS, Android), all extensions must be statically linked.
+The official plugins are listed in [Initializing the Engine](initializing-the-engine.md#official-plugins).
 
-The engine loads plugins from a search path and automatically registers any codecs, drivers, filters, faders, or nodes they provide.
+## Load Shared Plugins
 
-## Building a Dynamic Plugin
+Shared plugins are `.dll` files on Windows, `.so` files on Linux, and `.dylib` files on macOS.
 
-A dynamic plugin is a shared library that exports a single registration function:
+First, tell the engine where to look for them. You can add several paths:
 
 ```cpp
-// my_plugin.cpp
+Engine::AddPluginSearchPath(AM_OS_STRING("./plugins"));
+```
 
+The engine always searches in the directory of the executable, then in the working directory, and finally in the paths you added.
+
+Then load each plugin by the name of its library, without prefix nor extension:
+
+```cpp
+Engine::LoadPlugin(AM_OS_STRING("AmplitudeCodecVorbis"));
+
+// The engine looks for:
+// - AmplitudeCodecVorbis.dll (Windows)
+// - libAmplitudeCodecVorbis.so (Linux)
+// - libAmplitudeCodecVorbis.dylib (macOS)
+```
+
+`LoadPlugin()` returns `nullptr` when it fails, and logs the reason.
+
+## Link Static Plugins
+
+iOS and Android games can't load shared plugins. Link the static library of the plugin to your game, then reference the plugin once at global scope, in one source file, with its identifier:
+
+```cpp
 #include <SparkyStudios/Audio/Amplitude/Amplitude.h>
 
-using namespace SparkyStudios::Audio::Amplitude;
-
-// The engine calls this function when the plugin is loaded
-extern "C" AM_API_PUBLIC bool RegisterPlugin(Engine* engine, MemoryManager* memoryManager)
-{
-    // Register your extensions
-    Codec::Register(std::make_shared<MyCustomCodec>());
-    Filter::Register(std::make_shared<MyCustomFilter>());
-    return true;
-}
+AM_STATIC_LINK_PLUGIN(VorbisCodec)
+AM_STATIC_LINK_PLUGIN(FlacCodec)
 ```
 
-### Build Configuration
-
-Use your platform's shared library build system. For example, with XMake:
-
-```lua
--- xmake.lua for the plugin
-target("my_plugin")
-    set_kind("shared")
-    add_files("my_plugin.cpp")
-    add_includedirs("$(AM_SDK_PATH)/include")
-    add_links("amplitude")
-```
-
-Or with CMake:
-
-```cmake
-# CMakeLists.txt
-add_library(my_plugin SHARED my_plugin.cpp)
-target_include_directories(my_plugin PRIVATE ${AM_SDK_PATH}/include)
-target_link_libraries(my_plugin PRIVATE amplitude)
-```
-
-## Loading Plugins at Runtime
-
-### Setting the Search Path
-
-Before initializing the engine, tell it where to look for plugins:
+A single call then registers all of them:
 
 ```cpp
-// Add a plugin search path
-Engine::AddPluginSearchPath(AM_OS_STRING("./plugins"));
-
-// Add multiple paths
-Engine::AddPluginSearchPath(AM_OS_STRING("./plugins"));
-Engine::AddPluginSearchPath(AM_OS_STRING("/usr/share/amplitude/plugins"));
+Engine::RegisterStaticPlugins();
 ```
-
-### Loading Specific Plugins
-
-Load a plugin by its base name (without extension):
-
-```cpp
-// Load a single plugin
-Engine::LoadPlugin(AM_OS_STRING("vorbis_plugin"));
-
-// The engine will look for:
-// - vorbis_plugin.dll (Windows)
-// - libvorbis_plugin.so (Linux)
-// - libvorbis_plugin.dylib (macOS)
-```
-
-### Loading All Plugins in a Directory
-
-<!-- FIXME: unverified - Engine::LoadPlugins() does not exist in the public API; load each plugin individually with Engine::LoadPlugin() -->
-Load each plugin individually using `Engine::LoadPlugin()`. There is no bulk `LoadPlugins()` helper in the public API.
 
 ## Registration Order
 
-The engine locks all registries during `Engine::Initialize()`. Therefore:
-
-1. Set plugin search paths **before** calling `amEngine->Initialize()`.
-2. Load plugins **before** calling `amEngine->Initialize()`.
-3. After `amEngine->Initialize()`, no new plugins can be registered.
+Add your plugins **before** initializing the engine. Once it is initialized, loading or registering a plugin is refused with an error.
 
 ```cpp
 int main()
@@ -106,75 +69,93 @@ int main()
     // Register built-in extensions
     Engine::RegisterDefaultExtensions();
 
-    // Set plugin search paths and load dynamic plugins
+    // Load the plugins
     Engine::AddPluginSearchPath(AM_OS_STRING("./plugins"));
-    Engine::LoadPlugin(AM_OS_STRING("vorbis_plugin"));
+    Engine::LoadPlugin(AM_OS_STRING("AmplitudeCodecVorbis"));
 
-    // Now initialize the engine (registries are locked after this)
+    // Now initialize the engine
     amEngine->Initialize(AM_OS_STRING("config.amconfig"));
 }
 ```
 
-## Plugin Lifecycle
+## Build Your Own Plugin
 
-| Phase | Action |
-|-------|--------|
-| **Load** | The engine calls `dlopen`/`LoadLibrary` on the shared library. |
-| **Register** | The engine calls `RegisterPlugin()` to register extensions. |
-| **Active** | The plugin's codecs, filters, etc. are available for use. |
-| **Unload** | When the engine shuts down, the library is automatically unloaded. |
+Start from the [plugin template](https://github.com/AmplitudeAudio/plugin-template): it builds with XMake as a shared or as a static library, and has a test for each.
+
+To write one from scratch, define the [descriptor](../deep-dive/plugin-architecture.md#the-plugin-descriptor) of the plugin in one of its source files, then set these definitions:
+
+| Definition | When |
+|------------|------|
+| `AM_BUILDSYSTEM_BUILDING_PLUGIN` | Always |
+| `AM_BUILDSYSTEM_STATIC_PLUGIN` | For a static plugin |
+
+For example with XMake, using the [Amplitude packages](xmake-setup.md):
+
+```lua
+add_repositories("amplitudeaudio https://github.com/AmplitudeAudio/repo-xmake")
+add_requires("amplitudeaudiosdk", { configs = { shared = true } })
+
+target("MyPlugin")
+    set_kind("shared")
+    set_languages("c++20")
+    add_files("src/*.cpp")
+    add_defines("AM_BUILDSYSTEM_BUILDING_PLUGIN")
+    add_packages("amplitudeaudiosdk")
+```
+
+Or with CMake, once the [CMake setup](cmake-setup.md) is done:
+
+```cmake
+list(APPEND CMAKE_MODULE_PATH "$ENV{AM_SDK_PATH}/cmake")
+find_package(AmplitudeAudioSDK REQUIRED)
+
+add_library(MyPlugin SHARED src/MyPlugin.cpp)
+target_compile_features(MyPlugin PRIVATE cxx_std_20)
+target_compile_definitions(MyPlugin PRIVATE AM_BUILDSYSTEM_BUILDING_PLUGIN)
+target_link_libraries(MyPlugin PRIVATE SparkyStudios::Audio::Amplitude::SDK::Shared)
+```
 
 ## Platform-Specific Notes
 
 ### Windows
 
-Plugins must be built with the same compiler and CRT as the engine. Mixing debug and release builds, or different MSVC versions, can cause crashes.
+Build your plugins with the same compiler as the engine, and with the `/MD` runtime, even in debug mode: it is the one the SDK uses.
 
-Place plugin `.dll` files in the same directory as the executable or in a subdirectory added via `AddPluginSearchPath()`.
+Place the `.dll` files in the same directory as the executable, or in a directory added with `AddPluginSearchPath()`.
 
 ### Linux
 
-Ensure the plugin's `.so` file has the correct `rpath` or is in a directory listed in `LD_LIBRARY_PATH`.
+A plugin depends on the Amplitude library. Make sure it is found, with an `rpath` or with `LD_LIBRARY_PATH`:
 
 ```bash
 # Check plugin dependencies
-ldd libmy_plugin.so
+ldd libMyPlugin.so
 ```
 
 ### macOS
 
 Plugins must be signed with the same team ID as the main application if running with hardened runtime.
 
-Use `@rpath` or `@loader_path` for library paths:
+Use `@rpath` or `@loader_path` for library paths. `otool` shows the ones a plugin uses:
 
 ```bash
-install_name_tool -change libamplitude.dylib @rpath/libamplitude.dylib libmy_plugin.dylib
+otool -L libMyPlugin.dylib
 ```
 
 ## Debugging Plugins
 
-If a plugin fails to load, check the engine log for error messages:
+If a plugin is not available, check the engine log:
 
-```
-[ERROR] Failed to load plugin 'vorbis_plugin': Plugin not found
-[ERROR] Failed to load plugin 'my_plugin': Symbol 'RegisterPlugin' not found
-```
+| Message | Cause | Solution |
+|---------|-------|----------|
+| The plugin '…' cannot be found in any of the search paths. | Wrong name, or missing search path | Use the name of the library, without `lib` nor extension, and check the search paths |
+| Failed to open the plugin library '…' | A library the plugin depends on is missing, or it was built for another architecture | Check its dependencies |
+| The plugin '…' is already loaded. | `LoadPlugin()` was called twice | Load each plugin once |
+| Cannot register the plugin '…': it was built for the plugin ABI version … | The plugin was built with another version of the SDK | Build it again with the version of the game |
+| Plugins cannot be loaded from shared libraries on this platform. | `LoadPlugin()` was called on iOS or Android | [Link it statically](#link-static-plugins) |
 
-Common issues:
-
-| Issue | Cause | Solution |
-|-------|-------|----------|
-| Plugin not found | Wrong search path or missing file | Verify the path and file extension |
-| Symbol not found | `RegisterPlugin` not exported with `extern "C"` | Add `extern "C"` and `AM_API_PUBLIC` |
-| Crash on load | ABI mismatch | Rebuild with the same compiler/settings |
-| Codec not used | Registration after `amEngine->Initialize()` | Load plugins before engine init |
-
-## Best Practices
-
-- **Version your plugins**: Include the Amplitude SDK version in your plugin's build to avoid ABI mismatches.
-- **Keep plugins small**: Each plugin should focus on one extension type (one codec, one filter, etc.).
-- **Handle errors gracefully**: If `RegisterPlugin()` fails partially, log the error and return `false` rather than crashing.
-- **Document dependencies**: If your plugin depends on third-party libraries, list them clearly.
+!!! warning
+    A game linked with the static Amplitude library must not load shared plugins. The plugin would have its own copy of the engine, and register its extensions there.
 
 ## Next Steps
 

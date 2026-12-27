@@ -27,4 +27,17 @@ This validates every asset in the project, then compiles them into binaries, in 
 
 `am project build` reads the FlatBuffers schemas it needs straight from the SDK — set [`AM_SDK_PATH`](../getting-started/installation.md#install-the-sdk) to your SDK installation, and no separate `flatc` install is required.
 
+## Version of the format
+
+Compiled assets carry the version of their format, which `am project build` writes in their `header` field. Do not set this field in your JSON files. The engine refuses the assets without a version, and the ones out of the range it supports, given by `AM_DATA_FORMAT_MIN_VERSION` and `AM_DATA_FORMAT_VERSION`. The reason is written in the log.
+
+- An asset compiled for a version `1.x` of the SDK loads in every later `1.x` version.
+- An asset compiled for a newer version than the one of the engine may not load. Compile it again with the schemas of the SDK your game uses.
+- When you change the version of the SDK, build the project with `--clean`.
+
+!!! warning
+    Compiling a JSON file with `flatc` alone does not write the version. The engine will refuse the result.
+
+## Checking a project
+
 To check a project without building it, use `am project validate`; see the [`am` CLI reference](../reference/am-cli.md#am-project) for its options.
