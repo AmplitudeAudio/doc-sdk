@@ -14,8 +14,11 @@ an overview of the library's core features.
 ## Spatial Audio, HRTF, and Ambisonic Rendering
 
 Amplitude can play audio sources in 2D environments, as well as in 3D environments too. For 3D environments, you can use
-the traditional stereo-panning or the advanced binaural rendering using your HRTF assets. With the later the listener
-will be able to feel the exact position of the audio source.
+the traditional panning, on up to 7.1 speakers, or the advanced binaural rendering using your HRTF assets. With the latter
+the listener will be able to feel the exact position of the audio source.
+
+Moving sounds and listeners have a Doppler effect, and each [room](../integration/managing-game-objects.md#rooms) of your
+game can have its own reflections and reverberation.
 
 ## Data-driven Development
 
@@ -27,14 +30,14 @@ game at runtime.
 ## Plugin Architecture
 
 You are able to create plugins and add custom codecs, filters, resampling algorithms, drivers, fading algorithms, and
-more. Each plugin can be built as a separate library and loaded in the game at runtime.
+more. Each plugin can be built as a shared library loaded in the game at runtime, or as a static library linked to it.
 
 ## Drivers and Codecs
 
 You have total control over how to communicate with the physical audio device (using a [Driver](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_driver.md)
 implementation) and how to decode/encode audio samples (using [Codec](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_codec.md)
 implementations). The library provides you with a default Driver implementation using [MiniAudio](http://miniaud.io) for
-cross-platform support, and by default decodes MP3 and WAV audio samples.
+cross-platform support, and by default decodes MP3, WAV, and AMS audio samples.
 
 ## Customizable Pipeline
 
@@ -78,7 +81,7 @@ maintain a different state.
 ## Listeners
 
 A Listener is a special game entity allowing Amplitude to properly render positional sounds. When positional audio is
-playing, its volume depends on the Listener the sound gets attached on, and the configured [attenuation model](#customizable-attenuation-models).
+playing, its volume depends on the Listener the engine chooses for the sound, and the configured [attenuation model](#customizable-attenuation-models).
 If there are no active Listeners, then all positional audio will be silent.
 
 ## Customizable Attenuation Models

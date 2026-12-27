@@ -12,7 +12,7 @@ The codec system is designed around four goals:
 
 1. **Extensibility**: New formats can be added without engine modifications.
 2. **Streaming**: Large files can be played without loading everything into memory.
-3. **Thread safety**: Decoding must be safe to call from the audio thread.
+3. **Background decoding**: Files are decoded on their own threads, never on the audio thread.
 4. **Uniform output**: All codecs produce the same internal format regardless of source.
 
 ## Key Classes
@@ -48,7 +48,7 @@ classDiagram
 
 The `Codec` base class defines:
 
-- **Name**: Used for lookup (e.g., `"wav"`, `"mp3"`).
+- **Name**: Used for lookup (e.g., `"wav"`, `"mp3"`). It must be unique.
 - **Factory methods**: `CreateDecoder()` and `CreateEncoder()`.
 - **File detection**: `CanHandleFile()` determines if this codec can handle a given file.
 
@@ -61,7 +61,7 @@ The `Decoder` base class handles reading:
 - **Stream()**: Reads a specific range of frames into an `AudioBuffer`.
 - **Seek()**: Moves the read cursor to a specific frame.
 
-`Stream()` and `Seek()` must be **thread-safe** because they are called from the audio thread during playback.
+`Stream()` and `Seek()` are called from the streaming thread during playback, and `Load()` from the threads which load the sounds. Each playing sound has its own decoder, so a decoder is never used by two threads at once. Data shared between decoders must be protected.
 
 ### Encoder
 
@@ -78,7 +78,7 @@ The `Encoder` base class handles writing:
 
 ```
 Sound Bank Load
-    --> Codec::CanHandleFile() matches extension / header
+    --> Codec::CanHandleFile() checks the content
     --> Codec::CreateDecoder()
     --> Decoder::Open(file)
     --> Decoder::Load(buffer)
@@ -93,9 +93,12 @@ Playback Requested
     --> Codec::CreateDecoder()
     --> Decoder::Open(file)
 
-Each Audio Frame:
+Streaming Thread, ahead of the playback:
     --> Decoder::Stream(buffer, offset, seek, length)
-    --> AudioBuffer (de-interleaved float32)
+    --> Reserve of decoded audio (de-interleaved float32)
+
+Audio Thread, for each buffer:
+    --> Reads the reserve
     --> Mixer
 ```
 
@@ -111,14 +114,11 @@ This uniformity means the mixer, effects, and pipeline nodes never need to know 
 
 ## Codec Selection
 
-When loading a sound file, Amplitude selects the codec in this order:
+When loading a sound file, Amplitude asks each registered codec if it can read the file, with `CanHandleFile()`. The first one that answers `true` is used. If there is none, the sound fails to load, and the error is logged.
 
-1. Check if any registered codec's `CanHandleFile()` returns `true`.
-2. If multiple codecs match, the first registered one wins.
-3. If no codec matches, return `eErrorCode_FileLoadFailed`.
+The codecs are asked in the **alphabetical order of their names**, whatever the order in which you registered them. A codec whose name is already registered is refused, so you can't replace a built-in codec with another one of the same name.
 
-!!! tip "Registration order"
-    Register built-in codecs first, then custom codecs. This allows custom codecs to override built-in behavior if desired.
+The built-in codecs look at the **content** of the file, not at its extension. Do the same in yours, so each file is accepted by a single codec.
 
 ## Memory Management
 
@@ -132,19 +132,16 @@ This keeps codec memory isolated and trackable.
 
 ## Streaming Buffers
 
-For streaming playback, Amplitude maintains a ring buffer of decoded audio data. The audio thread reads from this buffer while the thread pool (or codec) fills it:
+For streaming playback, Amplitude keeps a reserve of decoded audio for each sound. The streaming thread fills it, and the audio thread reads it:
 
 ```
-Thread Pool          Audio Thread
+Streaming Thread     Audio Thread
     |                      |
     v                      v
-[Decode chunk] --> [Ring Buffer] --> [Mixer]
+[Decode chunk] --> [Reserve] --> [Mixer]
 ```
 
-If the ring buffer underruns (the mixer catches up to the decoder), playback may stutter. To prevent this:
-
-- Use larger stream buffers for slow storage.
-- Pre-decode the beginning of the file during `Open()`.
+If the audio thread empties the reserve before new audio is decoded, the sound has a short silence. To prevent this, increase [`streaming.buffer_ms`](../project/engine-config.md#buffer_ms) for slow storage.
 
 ## Error Handling
 

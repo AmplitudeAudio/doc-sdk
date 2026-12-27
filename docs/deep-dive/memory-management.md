@@ -11,7 +11,7 @@ Amplitude includes a custom memory management system designed for predictable pe
 Standard `malloc`/`free` have several drawbacks for game audio:
 
 - **Unpredictable allocation times**: General-purpose allocators can stall during defragmentation.
-- **No budget tracking**: It's hard to know how much memory audio is using.
+- **No usage tracking**: It's hard to know how much memory audio is using.
 - **Platform differences**: Console platforms often require custom allocators.
 - **Alignment requirements**: SIMD operations need specifically aligned buffers.
 
@@ -35,7 +35,7 @@ Separating allocations by pool allows:
 
 - **Accurate statistics**: See exactly which subsystem uses memory.
 - **Targeted optimization**: Optimize the allocator per pool.
-- **Budget enforcement**: Limit memory per subsystem.
+- **Budgets**: A [custom allocator](#default-allocator) can limit the memory of each subsystem.
 
 ## Allocation Macros
 
@@ -71,7 +71,7 @@ AmSharedPtr<MyClass, eMemoryPoolKind_Engine> shared =
 
 ## Default Allocator
 
-The default allocator (`DefaultMemoryAllocator`) is a simple bucket-based allocator that wraps the platform's `malloc`. It is suitable for most desktop and mobile use cases.
+The default allocator (`DefaultMemoryAllocator`) serves the small blocks (up to 64 bytes) from buckets, and the larger ones from the system. It is suitable for most desktop and mobile use cases.
 
 You can replace it with a custom allocator:
 
@@ -79,18 +79,22 @@ You can replace it with a custom allocator:
 class MyAllocator : public MemoryAllocator
 {
 public:
-    void* Malloc(AmSize size, const char* file, AmUInt32 line) override;
-    void* Malign(AmSize size, AmSize alignment, const char* file, AmUInt32 line) override;
-    void Free(void* ptr) override;
-    // ...
+    AmVoidPtr Malloc(eMemoryPoolKind pool, AmSize size) override;
+    AmVoidPtr Realloc(eMemoryPoolKind pool, AmVoidPtr address, AmSize size) override;
+    AmVoidPtr Malign(eMemoryPoolKind pool, AmSize size, AmUInt32 alignment) override;
+    AmVoidPtr Realign(eMemoryPoolKind pool, AmVoidPtr address, AmSize size, AmUInt32 alignment) override;
+    void Free(eMemoryPoolKind pool, AmVoidPtr address) override;
+    AmSize SizeOf(eMemoryPoolKind pool, AmVoidPtr address) override;
 };
 
 MemoryManager::Initialize(std::make_unique<MyAllocator>());
 ```
 
+The [Memory Tuning Guide](../integration/memory-pool-tuning.md#custom-allocators) has a complete example.
+
 ## Leak Detection
 
-When statistics are enabled (the default on debug builds), the memory manager tracks every allocation with its file and line number:
+The debug builds of the SDK track every allocation with its file and line number:
 
 ```cpp
 // This allocation is tracked
@@ -98,17 +102,20 @@ void* buffer = ampoolmalloc(eMemoryPoolKind_Engine, 1024);
 // File: MyGame.cpp, Line: 42
 ```
 
-On shutdown, if any allocations remain, you can log them using `MemoryManager::InspectMemoryLeaks()`:
+Before deinitializing the memory manager, ask it for the allocations which remain:
 
-```
-[WARN] Memory leak detected: 1024 bytes allocated at MyGame.cpp:42
+```cpp
+#if !defined(AM_NO_MEMORY_STATS)
+amLogInfo("%s", amMemory->InspectMemoryLeaks().c_str());
+#endif
+
+MemoryManager::Deinitialize();
 ```
 
-To disable tracking (for release builds), define `AM_NO_MEMORY_STATS`:
+The release builds don't track memory, to stay fast. To get the statistics of each pool there, build the SDK with the `memory_stats` option. The allocations are then counted, but not tracked one by one.
 
-```cmake
-target_compile_definitions(my_target PRIVATE AM_NO_MEMORY_STATS)
-```
+!!! warning
+    The `AM_NO_MEMORY_STATS` and `AM_NO_MEMORY_TRACKING` definitions must have the same value in your game and in the SDK it links to. The [CMake](../integration/cmake-setup.md) script and the [XMake](../integration/xmake-setup.md) package set them for you: don't define them yourself.
 
 ## Scoped Allocations
 
@@ -116,8 +123,8 @@ For temporary buffers, use `ScopedMemoryAllocation`:
 
 ```cpp
 {
-    ScopedMemoryAllocation scoped(eMemoryPoolKind_Amplimix, 4096);
-    void* temp = scoped.GetPointer();
+    ScopedMemoryAllocation scoped(eMemoryPoolKind_Amplimix, 4096, __FILE__, __LINE__);
+    void* temp = scoped.Address();
 
     // Process audio...
 
@@ -132,7 +139,7 @@ SIMD operations (SSE, AVX, NEON) require aligned memory. Amplitude's `AmAlignedR
 
 ```cpp
 AmAlignedReal32Buffer buffer;
-buffer.Init(1024); // Allocates 1024 floats, 32-byte aligned
+buffer.Resize(1024); // Allocates 1024 floats, aligned for SIMD
 
 // Safe for SIMD
 ProcessSIMD(buffer.GetBuffer(), 1024);

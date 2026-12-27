@@ -37,11 +37,12 @@ Amplitude stores HRTF data as an **HRIR Sphere** — a 3D mesh where each vertex
 - Right ear impulse response
 - Interaural time difference (ITD) delay
 
-At runtime, when a sound is at a specific direction relative to the listener, Amplitude:
+When it needs the HRIR of a direction, Amplitude:
 
 1. Finds the triangle on the sphere mesh that contains the direction.
-2. Barycentrically interpolates the three vertex HRIRs (bilinear sampling).
-3. Convolves the sound with the interpolated left and right HRIRs.
+2. Barycentrically interpolates the three vertex HRIRs (bilinear sampling), or takes the one of the closest vertex.
+
+This happens when the engine is initialized, for the fixed set of directions its decoder needs. See [How Amplitude Renders Binaural Audio](#how-amplitude-renders-binaural-audio).
 
 ## Spatial Cues
 
@@ -81,36 +82,34 @@ Amplitude supports multiple publicly available HRIR datasets:
 
 The `amir` CLI tool converts these datasets into Amplitude's optimized `.amir` format.
 
-## Binaural vs. Ambisonic Binauralization
+## How Amplitude Renders Binaural Audio
 
-Amplitude offers two paths to binaural output:
+A simple renderer convolves each sound with the HRIRs of its direction. When the sound or the listener moves, these filters change all the time, and the renderer must hide each change.
 
-### Direct HRTF Panning
+Amplitude uses **Ambisonic binauralization** instead. In the pipeline of each sound with the `HRTF` [spatialization](../project/sound-object.md#spatialization):
 
-Each mono source is panned individually using HRTF convolution. This is used by the `SpeakerPanning` node in HRTF mode.
+1. The sound is encoded into Ambisonics, from its direction.
+2. The field is rotated to follow the head of the listener.
+3. The field is decoded to the two ears, with one pair of filters per Ambisonic channel. These filters come from the HRIRs of virtual loudspeakers around the listener. They are computed once, and shared by all the sounds.
 
-- **Pros**: Lowest latency, precise per-source control.
-- **Cons**: CPU cost scales with source count; blending can sound less natural.
+This gives smooth movements, and a cost which depends on the Ambisonic order rather than on the movement:
 
-### Ambisonic Binauralization
-
-All sources are encoded into Ambisonics first, then decoded to binaural using Ambisonic-to-HRTF decoding.
-
-- **Pros**: Natural blending, cheap rotation, consistent spatial quality.
-- **Cons**: Slightly higher latency, requires Ambisonic pipeline.
-
-The default Amplitude pipeline uses **Ambisonic binauralization** for the best balance of quality and performance.
+| [`panning_mode`](../project/engine-config.md#panning_mode) | Order | Channels to convolve | Virtual loudspeakers |
+|------|-------|----------|----------|
+| `BinauralLowQuality` | 1st | 4 | 8, on a cube |
+| `BinauralMediumQuality` | 2nd | 9 | 20, on a dodecahedron |
+| `BinauralHighQuality` | 3rd | 16 | 26, on a Lebedev grid |
 
 ## Sampling Modes
 
 When looking up HRIR data for an arbitrary direction, Amplitude supports two sampling modes:
 
-| Mode | Method | Quality | Speed |
-|------|--------|---------|-------|
-| **NearestNeighbor** | Uses the closest vertex | Lower | Faster |
-| **Bilinear** | Interpolates within the nearest triangle | Higher | Slower |
+| Mode | Method | Quality |
+|------|--------|---------|
+| **NearestNeighbor** | Uses the closest vertex | Lower |
+| **Bilinear** | Interpolates within the nearest triangle | Higher |
 
-For most games, `Bilinear` provides noticeably smoother spatialization with acceptable CPU cost.
+The sphere is sampled when the engine is initialized, so the mode has no effect on the CPU usage of the playing sounds. Prefer `Bilinear`.
 
 ## Personalization
 
@@ -127,11 +126,10 @@ HRTF convolution is the most expensive operation in the spatial audio pipeline:
 | Factor | Impact |
 |--------|--------|
 | HRIR length | Longer IRs = more convolution cost. 128–512 samples is typical. |
-| Source count | Each HRTF-panned source adds convolution cost. |
-| Sampling mode | `Bilinear` is ~2× more expensive than `NearestNeighbor`. |
-| FFT efficiency | Amplitude uses partitioned convolution for efficiency. |
+| Panning mode | A higher order has more channels to convolve. |
+| Sound count | Each rendered sound with the `HRTF` spatialization has its own decoder. Early reflections add another one. |
 
-For many simultaneous sources, Ambisonic binauralization is more efficient because it performs one decode operation rather than one convolution per source.
+To lower the cost, use a lower panning mode, reduce `active_channels`, or keep the `HRTF` spatialization for the sounds that need it. Amplitude convolves in the frequency domain, by partitions, which keeps long HRIRs affordable.
 
 ## Limitations
 

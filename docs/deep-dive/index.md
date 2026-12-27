@@ -28,4 +28,4 @@ This section contains in-depth explanations of Amplitude's architecture and conc
 
 ## Samples
 
-- **[Sample Projects](sample-projects.md)** - Overview of the included SDK samples
+- **[Sample Projects](https://github.com/AmplitudeAudio/sdk/tree/develop/samples)** - Overview of the included SDK samples

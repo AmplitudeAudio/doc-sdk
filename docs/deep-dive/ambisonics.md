@@ -11,7 +11,6 @@ Ambisonics is a full-sphere surround sound technique that represents a 3D sound 
 Traditional audio panning places a sound at a specific speaker location. This works well for one listener position but breaks down when:
 
 - The listener moves or turns their head.
-- Multiple listeners need different perspectives.
 - The speaker layout is unknown or non-standard.
 
 Ambisonics solves these problems by encoding the entire sound field. The decoder then reconstructs the appropriate speaker signals for any given listener orientation and speaker layout.
@@ -33,7 +32,7 @@ Higher orders capture more directional detail but require more channels and proc
 
 The encoded Ambisonic signal is called **B-Format**. Amplitude uses the modern **AmbiX** convention:
 
-- **ACN channel ordering** (SN3D normalization)
+- **ACN channel ordering**
 - **SN3D** (Schmidt Semi-Normalization) for energy consistency
 
 | Channel | 0th | 1st | 2nd | 3rd |
@@ -46,15 +45,15 @@ The encoded Ambisonic signal is called **B-Format**. Amplitude uses the modern *
 | 5 | — | — | T | T |
 | ... | | | | |
 
-The W channel is omnidirectional. The X, Y, Z channels encode front-back, left-right, and up-down intensity respectively.
+The W channel is omnidirectional. The X, Y, Z channels encode front-back, left-right, and up-down respectively.
 
 ## The Amplitude Ambisonic Pipeline
 
-Amplitude uses Ambisonics as an internal mixing format. Here is how audio flows through the Ambisonic pipeline:
+Amplitude uses Ambisonics as the internal format of the sounds with the `HRTF` [spatialization](../project/sound-object.md#spatialization). Each playing sound has its own pipeline, so it is encoded, rotated, and decoded on its own. Here is how audio flows through the Ambisonic pipeline:
 
 ```mermaid
 graph LR
-    A[Mono Sound Source] --> B[AmbisonicPanningNode]
+    A[Sound Source] --> B[AmbisonicPanningNode]
     B --> C[AmbisonicRotatorNode]
     C --> D[AmbisonicMixerNode]
     D --> E{Output Target}
@@ -72,7 +71,7 @@ The `AmbisonicPanningNode` takes a mono sound source and encodes it into B-Forma
 B-Format channels = mono_sample × spherical_harmonic(direction)
 ```
 
-Each source contributes to the global sound field independently.
+Each channel of a multichannel sound is encoded the same way, spread around the direction of the sound.
 
 ### Rotation (AmbisonicRotator)
 
@@ -82,11 +81,11 @@ When the listener turns their head, the entire sound field must rotate in the op
 rotated_BFormat = rotation_matrix(yaw, pitch, roll) × BFormat
 ```
 
-This is far more efficient than rotating each sound source individually, especially with many active voices.
+The matrix is computed once per audio block, for each sound.
 
 ### Mixing (AmbisonicMixer)
 
-The `AmbisonicMixerNode` simply sums all B-Format streams channel-by-channel. Because Ambisonics is linear, summing sound fields is mathematically correct — there is no phase cancellation or comb filtering between mixed sources.
+The `AmbisonicMixerNode` sums the B-Format streams of the pipeline channel-by-channel, so they can share a single decoder. Because Ambisonics is linear, decoding the sum gives the same result as summing the decoded streams.
 
 ### Decoding
 
@@ -95,8 +94,8 @@ The `AmbisonicMixerNode` simply sums all B-Format streams channel-by-channel. Be
 For headphone output, the `AmbisonicBinauralDecoderNode` decodes the Ambisonic field to binaural stereo by convolving each spherical harmonic with pre-computed HRIR data:
 
 ```
-left_ear = sum_over_orders(BFormat_channel × HRTF_left)
-right_ear = sum_over_orders(BFormat_channel × HRTF_right)
+left_ear = sum_over_channels(BFormat_channel × HRTF_left)
+right_ear = sum_over_channels(BFormat_channel × HRTF_right)
 ```
 
 This produces a spatially accurate headphone experience.
@@ -116,16 +115,15 @@ Higher-order Ambisonic channels contain less energy than lower-order ones, and d
 
 Ambisonics is particularly well-suited to game audio because:
 
-1. **Listener rotation is cheap**: Rotate the field once per frame, not once per source.
-2. **Multi-listener support**: Decode the same field differently for each listener.
-3. **Ambisonic beds**: Pre-recorded Ambisonic ambience (e.g., rain, crowd) mixes naturally with dynamic sources.
-4. **Future-proof**: The same content works for stereo, surround, and whatever format comes next.
+1. **Fixed decoding filters**: Moving a source only changes the gains of its encoder. The HRIR filters of the decoder never change, so there are no clicks nor crossfades between filters.
+2. **Sounds with a width**: Several channels or directions are encoded in the same field, and decoded at the cost of one.
+3. **Independent from the output**: The same encoding works for headphones and for any speaker layout. Only the decoder changes.
 
 ## Limitations
 
 - **Sweet spot**: Speaker decoding has a limited sweet spot where spatialization is accurate.
 - **CPU cost**: Higher orders are expensive to encode, rotate, and decode.
-- **Content availability**: Most sound libraries are mono or stereo, not Ambisonic.
+- **Angular resolution**: Low orders blur the direction of the sounds.
 
 ## Next Steps
 
