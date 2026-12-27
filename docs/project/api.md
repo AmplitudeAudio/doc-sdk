@@ -126,7 +126,7 @@ The name of the [Fader] algorithm to be used. It can be one of those shipped wit
 ```json
 {
   "duration": 3000,
-  "fader": "ExponentialSmooth"
+  "fader": "Exponential"
 }
 ```
 
@@ -255,8 +255,8 @@ Defines a box-shaped zone used in [Attenuation](./attenuation-model.md) models.
 | Property      | Type    | Description                           |
 | ------------- | ------- | ------------------------------------- |
 | `half_width`  | `float` | Half the width of the box (X-axis).   |
-| `half_height` | `float` | Half the height of the box (Y-axis).  |
-| `half_depth`  | `float` | Half the depth of the box (Z-axis).   |
+| `half_height` | `float` | Half the height of the box (Z-axis).  |
+| `half_depth`  | `float` | Half the depth of the box (Y-axis).   |
 
 ---
 
@@ -299,7 +299,7 @@ The `Spatialization` enum controls how a sound object is rendered in 3D space. I
 | ID  | Name                | Description                                                                                                                                                                                                |
 | --- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0   | None                | No spatialization. The sound is played at its raw gain.                                                                                                                                                    |
-| 1   | Position            | 2D spatialization based on position only. Attenuation and stereo panning may apply.                                                                                                                        |
+| 1   | Position            | 2D spatialization based on position only. Attenuation and panning may apply.                                                                                                                        |
 | 2   | PositionOrientation | 2D spatialization based on position and orientation. Requires the sound object's [`scope`](./sound-object.md#scope) to be `Entity`.                                                                        |
 | 3   | HRTF                | 3D spatialization through an [HRIR Sphere](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_h_r_i_r_sphere.md). Requires `scope: Entity` and a configured [`hrtf`](./engine-config.md#hrtf) block.  |
 
@@ -322,9 +322,9 @@ The `PanningMode` enum is used by the [mixer](./engine-config.md#mixer) configur
 
 | ID  | Name                  | Description                                                                                                                                |
 | --- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0   | Stereo                | 2D stereo (left/right) panning based on horizontal position in listener space.                                                             |
+| 0   | Stereo                | Panning on the speakers of the output, without HRTF.                                                                                       |
 | 1   | BinauralLowQuality    | HRTF-based panning using first-order Ambisonics over a virtual array of 8 loudspeakers (cube layout).                                      |
-| 2   | BinauralMediumQuality | HRTF-based panning using second-order Ambisonics over a virtual array of 12 loudspeakers (dodecahedron layout).                            |
+| 2   | BinauralMediumQuality | HRTF-based panning using second-order Ambisonics over a virtual array of 20 loudspeakers (dodecahedron layout).                            |
 | 3   | BinauralHighQuality   | HRTF-based panning using third-order Ambisonics over a virtual array of 26 loudspeakers (Lebedev grid).                                    |
 
 ---

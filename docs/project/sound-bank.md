@@ -9,7 +9,7 @@ A sound bank groups together references to all the assets your game needs at run
 !!! info
     The FlatBuffers schema of this file can be found [here](https://github.com/AmplitudeAudio/sdk/blob/main/schemas/sound_bank_definition.fbs).
 
-A sound bank file contains the following properties:
+A sound bank file contains the following properties. All the lists must be present: leave empty the ones you don't use.
 
 ## id
 
@@ -25,49 +25,49 @@ A unique name for the sound bank. This can also be used at runtime to reference 
 
 ## sounds
 
-`string[]` `optional`
+`string[]` `required`
 
 An array of [Sound](./sound.md) asset file names to include in this sound bank. Each entry is the compiled binary file name (`.amsound` extension).
 
 ## collections
 
-`string[]` `optional`
+`string[]` `required`
 
 An array of [Collection](./collection.md) asset file names to include in this sound bank.
 
 ## switch_containers
 
-`string[]` `optional`
+`string[]` `required`
 
 An array of [Switch Container](./switch-container.md) asset file names to include in this sound bank.
 
 ## events
 
-`string[]` `optional`
+`string[]` `required`
 
 An array of [Event](./event.md) asset file names to include in this sound bank.
 
 ## attenuators
 
-`string[]` `optional`
+`string[]` `required`
 
 An array of [Attenuation](./attenuation-model.md) asset file names to include in this sound bank.
 
 ## switches
 
-`string[]` `optional`
+`string[]` `required`
 
 An array of [Switch](./switch.md) asset file names to include in this sound bank.
 
 ## rtpc
 
-`string[]` `optional`
+`string[]` `required`
 
 An array of [RTPC](./rtpc.md) asset file names to include in this sound bank.
 
 ## effects
 
-`string[]` `optional`
+`string[]` `required`
 
 An array of [Effect](./effect.md) asset file names to include in this sound bank.
 

@@ -63,7 +63,7 @@ Specifies how the sounds in the collection are played when a play request is sen
 | ID      | Description                                                                                                                                                                                                          |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PlayOne | On each play request, a single sound is picked by the [scheduler](#scheduler) and played                                                                                                                             |
-| PlayAll | On each play request, the [scheduler](#scheduler) will pick and play each sound of the collection, one after the other, until each of the sounds has played. It's guaranteed that all sounds will play exactly once. |
+| PlayAll | On each play request, the [scheduler](#scheduler) will pick and play each sound of the collection, one after the other, until each of the sounds has played. It's guaranteed that all sounds will play exactly once, so a sound listed more than once in `sounds` is played only once. |
 
 ## sounds
 
@@ -77,6 +77,9 @@ This property contains the list of sounds registered to the collection. `Collect
 | `Random`      | `Random`            | Required when the scheduler `mode` is `Random` to expose the `weight` field below.                                   |
 | `Sequence`    | `Sequence`          | Required when the scheduler `mode` is `Sequence`. Identical to `Default` today; reserved for sequence-only fields.   |
 
+!!! note
+    The sounds play with the bus, effect, attenuation, spatialization and priority of the collection. The ones set on the sounds are ignored.
+
 Each variant exposes the following common properties:
 
 ### sound
@@ -89,13 +92,13 @@ Provides the ID of a sound. That sound object should be defined as a [Sound](./s
 
 `RtpcCompatibleValue` `required`
 
-This property is used to override the default gain of the sound object. It stores an [RtpcCompatibleValue](./api.md#rtpc-compatible-value) object.
+This property is used to override the default gain of the sound object. It is applied on top of the gain of the collection. It stores an [RtpcCompatibleValue](./api.md#rtpc-compatible-value) object.
 
 ### pitch
 
 `RtpcCompatibleValue` `optional`
 
-This property overrides the [pitch](./sound-object.md#pitch) of the sound object for this entry only. It stores an [RtpcCompatibleValue](./api.md#rtpc-compatible-value) object.
+This property is used to override the default pitch of the sound object. It is applied on top of the pitch of the collection. It stores an [RtpcCompatibleValue](./api.md#rtpc-compatible-value) object.
 
 ### weight
 

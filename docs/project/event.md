@@ -27,13 +27,13 @@ A unique value across event assets that represents the name of this object. It m
 
 Specifies how the actions of this event should be scheduled when the event is triggered. The possible values of this enumeration are:
 
-| ID  | Name       | Description                                                                                                                                                                                       |
-| --- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0   | Parallel   | All actions are executed at the same time, regardless of the order they are defined in the [`actions`](#actions) array. This is the default behavior.                                             |
-| 1   | Sequential | Actions are executed one after another, in the order they are defined in the [`actions`](#actions) array. Each action waits for the previous one to complete before starting (when applicable). |
+| ID  | Name       | Description                                                                                                                                              |
+| --- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0   | Parallel   | All actions are executed at the same time, regardless of the order they are defined in the [`actions`](#actions) array. This is the default behavior.    |
+| 1   | Sequential | Actions are executed one after another, in the order they are defined in the [`actions`](#actions) array. Each action waits for the previous one to end. |
 
 !!! info
-    Only the `Wait` action has a meaningful "completion" point under `Sequential`. Other actions (e.g., `Play`, `Pause`) dispatch their work to the engine and complete immediately, so the next action in the sequence runs right after.
+    Under `Sequential`, a `Play` action ends when its sounds have finished, so the next action never runs after a sound that loops forever. A `Wait` action ends after the given time, and a `Seek` action ends at once. The other ones end when all their targets have reached the requested state, after their fade.
 
 ## actions
 
@@ -50,17 +50,19 @@ This specifies the type of action to execute. The possible values of this enumer
 | ID        | Description                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------------- |
 | None      | _noop_ action.                                                                                       |
-| Wait      | Waits for the given amount of time. The `targets` property should contain a single value representing the number of milliseconds to wait. |
 | Play      | Plays the sound objects with the identifiers given in the `targets` property.                        |
 | Pause     | Pauses the sound objects with the identifiers given in the `targets` property.                       |
 | Resume    | Resumes the sound objects with the identifiers given in the `targets` property.                      |
 | Stop      | Stops the sound objects with the identifiers given in the `targets` property.                        |
-| Seek      | Seeks the sound objects with the identifiers given in the `targets` property, to the given position. |
+| Seek      | Moves the sound objects with the identifiers given in the `targets` property to a position.          |
 | MuteBus   | Mutes the buses with the identifiers given in the `targets` property.                                |
 | UnmuteBus | Unmutes the buses with the identifiers given in the `targets` property.                              |
+| Wait      | Waits before the next action. Only useful when `run_mode` is `Sequential`.                            |
 
-!!! warning
-    The `Seek` action is not yet supported. Creating a `Seek` action will result in a _noop_.
+!!! note
+    A `Seek` action ignores the same channels as `Channel::SetPlaybackPosition`: virtual channels, and channels which play several sounds or whose instances have their own positions. It also ignores a sound played in the same frame, because it only starts on the next one.
+
+    With the `Entity` scope, it only moves the sounds which have the `Entity` scope too.
 
 ### active
 
@@ -79,6 +81,19 @@ A list of object identifiers on which execute the given `action`. For `Play`, `P
 `Scope` `default: Entity`
 
 Set the [Scope] in which this action will be executed. If this value is set to `Entity`, the event should be triggered with a valid entity at runtime.
+
+### parameters
+
+`float[]`
+
+The parameters of the action. Their number and their order depend on the type of the action:
+
+| Action | Parameters                                                                                                                                     |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seek   | The position in milliseconds. This parameter is required. Past its end, a sound finishes, or starts its next loop if it has one left.          |
+| Wait   | The time to wait in milliseconds. This parameter is required.                                                                                  |
+
+The other actions do not have parameters.
 
 ## Example
 
@@ -106,7 +121,9 @@ Once built, an event is triggered from game code through `Engine::Trigger()`, by
 ```cpp
 // By name
 EventCanceler canceler = amEngine->Trigger("player_footstep", entity);
+```
 
+```cpp
 // By ID
 EventCanceler canceler = amEngine->Trigger(876, entity);
 ```

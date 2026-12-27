@@ -44,7 +44,7 @@ The final gain of a bus is calculated by multiplying this value with the parent 
 
 `array` `optional`
 
-The `child_buses` property stores a list of integer values, each value representing the `id` of a bus that should be considered as a child of this one. Child buses are affected by the parent bus' final gain. So if the parent bus is muted (gain = 0.0), then all the children of this bus will be muted too.
+The `child_buses` property stores a list of integer values, each value representing the `id` of a bus that should be considered as a child of this one. Child buses are affected by the parent bus' final gain. So if the parent bus is silent, either because its gain is `0.0` or because it was muted at runtime with [`Bus::SetMute()`](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_bus.md#public-functions), then all the children of this bus will be silent too.
 
 For the `master` bus to work properly, you may want to feed its `child_buses` property with all the root buses (buses with no parent) of your configuration. That way, the `master` bus will correctly control the gain of all the other buses.
 
@@ -77,6 +77,8 @@ The [fader setting](./api.md#fade-transition-settings) used when the controlled 
 `FadeTransitionSettings` `required`
 
 The [fader setting](./api.md#fade-transition-settings) used when the controlled bus is being restored to its original gain.
+
+When several buses duck the same bus at the same time, their target gains don't add up: the lowest one applies. If some of them raise the gain instead (a target gain above `1`), the highest of those also applies.
 
 ### fader
 
