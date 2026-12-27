@@ -10,20 +10,25 @@ This tutorial walks you through creating a custom pipeline node for the Amplitud
 
 Pipeline nodes in Amplitude follow a two-class pattern:
 
-1. **Node** — Defines the node metadata (name) and acts as a factory for creating instances.
+1. **Node** — Defines the node metadata (name, inputs, parameters) and acts as a factory for creating instances.
 2. **NodeInstance** — Holds per-layer state and performs the actual audio processing.
 
 ```mermaid
 classDiagram
     class Node {
         +CreateInstance() shared_ptr~NodeInstance~
+        +CanConsume() bool
+        +CanProduce() bool
+        +GetMinInputCount() AmSize
+        +GetMaxInputCount() AmSize
+        +GetChannelPolicy() eNodeChannelPolicy
     }
 
     class NodeInstance {
-        +Initialize(config)
+        +Configure(frameCount, channelCount)
+        +Process(input) AudioBuffer
         +Reset()
-        +Process(in, out, frames)
-        +GetOutputFrameCount() AmUInt64
+        +GetParameter(index) AmReal32
         +GetOutputChannelCount() AmUInt16
         +ShouldSkip() bool
     }
@@ -37,14 +42,13 @@ At runtime, the engine creates a `NodeInstance` for each active mixer layer that
 
 Amplitude provides several `NodeInstance` base classes depending on your node's role:
 
-| Base Class | Role | Methods |
-|------------|------|---------|
-| `ProcessorNodeInstance` | In-place transformation | `Process()`, `Consume()`, `Connect()`, `Provide()` |
-| `MixerNodeInstance` | Multi-input mixing | `Consume()` (multi), `Connect()`, `Provide()` |
-| `ConsumerNodeInstance` | Output/sink | `Consume()`, `Connect()` |
-| `ProviderNodeInstance` | Input/source | `Provide()` |
+| Base Class | Role |
+|------------|------|
+| `ProcessorNodeInstance` | Transforms the audio of one node. You implement `Process()`. |
+| `MixerNodeInstance` | Sums the audio of several nodes. |
+| `InputNodeInstance`, `OutputNodeInstance` | The start and the end of the pipeline. |
 
-For a gain LFO, we need `ProcessorNodeInstance` because we transform audio in-place.
+For a gain LFO, we need `ProcessorNodeInstance` because we transform the audio of a single node.
 
 ## Step 2: Define the Node Classes
 
@@ -62,21 +66,18 @@ using namespace SparkyStudios::Audio::Amplitude;
 class GainLFONodeInstance final : public ProcessorNodeInstance
 {
 public:
-    GainLFONodeInstance();
-    ~GainLFONodeInstance() override = default;
+    // The index of each parameter in the pipeline asset
+    enum eParam : AmSize
+    {
+        kRate = 0,
+        kDepth,
+        kCount
+    };
 
-    void Initialize(AmObjectID id, const AmplimixLayer* layer, const PipelineInstance* pipeline, AmSize paramCount) override;
-    void Reset() override;
-    bool ShouldSkip() const override;
-
-protected:
     const AudioBuffer* Process(const AudioBuffer* input) override;
 
 private:
-    // Parameter indices (must match the Node factory below).
-    enum eParam : AmSize { kRate = 0, kDepth = 1, kCount = 2 };
-
-    AmReal32 _phase;
+    AmReal32 _phase = 0.0f;
 };
 
 class GainLFONode final : public Node
@@ -91,13 +92,21 @@ public:
         return ampoolshared(eMemoryPoolKind_Amplimix, GainLFONodeInstance);
     }
 
-    // Parameter declaration. Amplimix uses these to validate `parameters: [...]`
-    // entries in the pipeline asset and to surface parameter metadata to tools.
-    AmSize GetParameterCount() const override                   { return GainLFONodeInstance::kCount; }
-    AmString GetParameterName(AmSize index) const override      { return index == GainLFONodeInstance::kRate ? "rate" : "depth"; }
-    eParameterType GetParameterType(AmSize) const override      { return eParameterType_Float; }
-    AmReal32 GetParameterMin(AmSize index) const override       { return 0.0f; }
-    AmReal32 GetParameterMax(AmSize index) const override       { return index == GainLFONodeInstance::kRate ? 50.0f : 1.0f; }
+    // The node reads one other node, and other nodes can read it
+    bool CanConsume() const override { return true; }
+    bool CanProduce() const override { return true; }
+    AmSize GetMinInputCount() const override { return 1; }
+    AmSize GetMaxInputCount() const override { return 1; }
+
+    // The same gain applies to each channel
+    eNodeChannelPolicy GetChannelPolicy() const override { return eNodeChannelPolicy_PerChannel; }
+
+    // The parameters of the node in the pipeline asset
+    AmSize GetParameterCount() const override { return GainLFONodeInstance::kCount; }
+    AmString GetParameterName(AmSize index) const override { return index == GainLFONodeInstance::kRate ? "Rate" : "Depth"; }
+    eParameterType GetParameterType(AmSize index) const override { return eParameterType_Float; }
+    AmReal32 GetParameterMin(AmSize index) const override { return 0.0f; }
+    AmReal32 GetParameterMax(AmSize index) const override { return index == GainLFONodeInstance::kRate ? 50.0f : 1.0f; }
 };
 ```
 
@@ -110,28 +119,6 @@ public:
 
 #include <cmath>
 
-GainLFONodeInstance::GainLFONodeInstance()
-    : _phase(0.0f)
-{}
-
-void GainLFONodeInstance::Initialize(AmObjectID id, const AmplimixLayer* layer, const PipelineInstance* pipeline, AmSize paramCount)
-{
-    // The base implementation copies the `parameters: [...]` array from the
-    // pipeline asset into `m_parameters`. Always forward the call.
-    NodeInstance::Initialize(id, layer, pipeline, paramCount);
-}
-
-void GainLFONodeInstance::Reset()
-{
-    _phase = 0.0f;
-}
-
-bool GainLFONodeInstance::ShouldSkip() const
-{
-    // Skip when depth is zero (the node would be a no-op).
-    return GetParameter(kDepth) <= 0.0f;
-}
-
 const AudioBuffer* GainLFONodeInstance::Process(const AudioBuffer* input)
 {
     if (input == nullptr)
@@ -139,14 +126,17 @@ const AudioBuffer* GainLFONodeInstance::Process(const AudioBuffer* input)
 
     const AmUInt16 channels = input->GetChannelCount();
     const AmUInt64 frames = input->GetFrameCount();
-    const AmUInt32 sampleRate = amEngine->GetMixer()->GetSampleRate();
+    const AmUInt32 sampleRate = GetLayer()->GetSampleRate();
 
-    // Read the live parameter values for this layer.
     const AmReal32 rate = GetParameter(kRate);
     const AmReal32 depth = GetParameter(kDepth);
 
-    // Copy input into the pre-allocated output buffer
-    _output = *input;
+    // Nothing to do: give the input as it is to the next node
+    if (depth <= 0.0f)
+        return input;
+
+    // Copy the input into the output buffer, which is already allocated
+    AudioBuffer::Copy(*input, 0, _output, 0, frames);
 
     for (AmUInt64 i = 0; i < frames; ++i)
     {
@@ -171,9 +161,6 @@ const AudioBuffer* GainLFONodeInstance::Process(const AudioBuffer* input)
     return &_output;
 }
 ```
-
-!!! tip "Parameters change at runtime"
-    `GetParameter(index)` always returns the latest value. You can also call `SetParameter(index, value)` from outside `Process()` (for example from a custom RTPC binding) and the next frame will pick it up.
 
 ## Step 4: Register the Node
 
@@ -207,7 +194,7 @@ Create a pipeline asset JSON file that includes your custom node and configures 
 ```json
 {
   "id": 3,
-  "name": "lfx_pipeline",
+  "name": "lfo_pipeline",
   "nodes": [
     { "id": 1, "name": "Input", "consume": [] },
     { "id": 2, "name": "Attenuation", "consume": [1] },
@@ -220,17 +207,7 @@ Create a pipeline asset JSON file that includes your custom node and configures 
 
 The `parameters` array is positional: index `0` is the rate (`5.0` Hz), index `1` is the depth (`0.1`). The order must match the parameter indices declared in `GainLFONodeInstance::eParam`.
 
-Assign this pipeline to a sound object or the engine mixer configuration:
-
-```json
-{
-  "id": 10,
-  "name": "pulsing_ambience",
-  "path": "sounds/ambience.wav",
-  "loop": { "enabled": true },
-  "pipeline": "lfx_pipeline"
-}
-```
+All the sounds use the pipeline of the mixer. Set it in the [`mixer.pipeline`](../project/engine-config.md#pipeline) field of the engine configuration, with the file name of the compiled asset.
 
 ## Key Concepts
 
@@ -238,41 +215,38 @@ Assign this pipeline to a sound object or the engine mixer configuration:
 
 The `Process()` method for a `ProcessorNodeInstance` receives:
 
-- `input`: The input audio buffer provided by the upstream node (may be `nullptr` if upstream is skipped)
+- `input`: The audio of the node it reads. Without audio, `Process()` is not called.
 
-It must return a pointer to the output `AudioBuffer`. For in-place processors, copy `*input` into the pre-allocated `_output` member, apply your transformation, and return `&_output`.
+It must return a pointer to the output `AudioBuffer`. Copy `*input` into the `_output` member, apply your transformation, and return `&_output`. The input belongs to another node: never modify it.
 
 ### Channel Count
 
-Your node can change the channel count (e.g., mono-to-stereo panning) or preserve it (like our gain LFO). Override `GetOutputChannelCount()` on `NodeInstance` to return a different value; the default returns `m_inputChannelCount` (pass-through).
+Your node can change the channel count (e.g., mono-to-stereo panning) or preserve it (like our gain LFO). Override `GetOutputChannelCount()` on `NodeInstance` to return a different value; the default returns `m_inputChannelCount` (pass-through). The node must then use the `Custom` [channel policy](#channel-policies-and-surround-output).
 
 ### ShouldSkip()
 
-Implement `ShouldSkip()` to let the mixer bypass your node when it has no audible effect:
+Override `ShouldSkip()` to return `true` when your node has nothing to play. For example, a node which renders the effect of a room has no output for a sound which is not in a room. The nodes it reads are not executed either, which saves CPU time:
 
 ```cpp
 bool ShouldSkip() const override
 {
-    return GetParameter(kDepth) <= 0.0f;
+    return !GetLayer()->GetRoom().Valid();
 }
 ```
 
-This reduces CPU usage for layers where the node is inactive.
+!!! warning
+    A skipped node is **silent**. If your node only has no effect, like our LFO with a depth of `0`, return its input from `Process()` instead.
 
 ### Reset()
 
-`Reset()` is called when a layer is recycled or reinitialized. Clear all state to ensure deterministic behavior:
+`Reset()` is called at **each audio block**, to forget the audio of the previous one. `ProcessorNodeInstance` already does it, so you rarely need to override this method. If you do:
 
-```cpp
-void Reset() override
-{
-    _phase = 0.0f;
-}
-```
+- Call `ProcessorNodeInstance::Reset()`. Otherwise, the node plays the same block forever.
+- Don't clear the state which must last between the blocks, such as the phase of the LFO, or the memory of a filter.
 
 ## Channel Policies and Surround Output
 
-Since the pipeline can now render to layouts beyond stereo (quad, 5.1, 7.1), every node declares how it wants to receive its provider's channels. The `Node` factory class exposes this through `GetChannelPolicy()`:
+The pipeline can render to layouts beyond stereo (quad, 5.1, 7.1), so every node declares how it wants to receive its provider's channels. The `Node` factory class exposes this through `GetChannelPolicy()`:
 
 ```cpp
 [[nodiscard]] eNodeChannelPolicy GetChannelPolicy() const override
@@ -283,7 +257,7 @@ Since the pipeline can now render to layouts beyond stereo (quad, 5.1, 7.1), eve
 
 | Policy | Behavior |
 |--------|----------|
-| `eNodeChannelPolicy_Mono` (default) | While no `Custom` node runs upstream, the node receives the ITU mono fold-down of its provider's channels; after a `Custom` node it receives its provider's channels unchanged. This matches how every node worked before channel policies existed, so an un-migrated node keeps behaving the same way. |
+| `eNodeChannelPolicy_Mono` (default) | While no `Custom` node runs upstream, the node receives the ITU mono fold-down of its provider's channels; after a `Custom` node it receives its provider's channels unchanged. |
 | `eNodeChannelPolicy_PerChannel` | The node processes every channel of its provider and outputs as many. Use this for a node whose processing is the same on each channel (filters, gain, the gain LFO above). |
 | `eNodeChannelPolicy_Custom` | The node handles layouts itself and reports its own output channel count. Use this for nodes that change the channel count or layout, like panners and mixers. |
 
@@ -304,17 +278,17 @@ void Configure(AmUInt64 frameCount, AmUInt16 channelCount) override
 
 Both `ProcessorNodeInstance` and `OutputNodeInstance` expose `GetProvider()`, returning the `AmObjectID` of the node they consume from — useful when a node needs to inspect its upstream node directly rather than only its output buffer.
 
-Finally, `PipelineInstance::Configure()` now returns `bool`. It returns `false` — and the pipeline renders silence until a later configuration succeeds — when the graph cannot render the requested dimensions: an output that is not a named layout, a mixer whose providers disagree on channel count, a fold-down of a channel count without a named layout, or a last node that does not produce the requested output channel count. The reason is logged.
+Finally, `PipelineInstance::Configure()` returns `false` — and the pipeline renders silence until a later configuration succeeds — when the graph cannot render the requested dimensions: an output that is not a named layout, a mixer whose providers disagree on channel count, a fold-down of a channel count without a named layout, or a last node that does not produce the requested output channel count. The reason is logged.
 
-The `GainLFONode` from this tutorial does not need any of this: it never overrides `GetChannelPolicy()`, so it keeps the default `Mono` policy and works unchanged on every output layout.
+The `GainLFONode` from this tutorial does not need any of this: with the `PerChannel` policy, it works unchanged on every output layout.
 
 ## Parameters
 
-The pipeline schema declares an optional `parameters: [float]` array per node. Amplimix copies this array into the instance's `m_parameters` buffer during `Initialize()`, so all you need to do is:
+The pipeline schema declares an optional `parameters: [float]` array per node. When the pipeline is created, each value is given to the instance with `SetParameter()`, so all you need to do is:
 
 1. Declare how many parameters the node accepts and their metadata on the **`Node` factory** by overriding `GetParameterCount()`, `GetParameterName()`, `GetParameterType()`, `GetParameterMin()`, and `GetParameterMax()`.
 2. Read live values from inside `Process()` via `GetParameter(index)`.
-3. Optionally update values at runtime with `SetParameter(index, value)` (the next frame picks them up).
+3. Optionally, override `SetParameter()` to convert a value once, instead of doing it for each block. For example, from decibels to a linear gain.
 
 The `GainLFONode` example above uses this pattern to expose `rate` (Hz) and `depth` ([0, 1]) as configurable parameters. No FlatBuffers schema extension is required — `parameters: [...]` is already part of `pipeline_definition.fbs`.
 
@@ -335,7 +309,7 @@ return std::make_shared<GainLFONodeInstance>();
 `Process()` is called from the audio thread. It must be:
 
 - **Lock-free**: No mutexes, semaphores, or blocking operations.
-- **Realtime-safe**: No memory allocation, file I/O, or logging.
+- **Realtime-safe**: No memory allocation, file I/O, or logging. Allocate your buffers in `Configure()`.
 - **Deterministic**: Same input must produce same output for a given state.
 
 If you need to communicate with the game thread, use atomic variables or lock-free queues.
@@ -344,4 +318,4 @@ If you need to communicate with the game thread, use atomic variables or lock-fr
 
 - Review the [Pipeline Reference](../project/pipeline.md) for the full DAG architecture.
 - Explore the [Node API Reference](../api/class_sparky_studios_1_1_audio_1_1_amplitude_1_1_node.md).
-- Look at the built-in nodes in `sdk/src/Mixer/Nodes/` for production examples.
+- Look at the [built-in nodes](https://github.com/AmplitudeAudio/sdk/tree/develop/src/Mixer/Nodes) for production examples.

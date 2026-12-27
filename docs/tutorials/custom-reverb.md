@@ -4,7 +4,7 @@ description: Learn how to implement a custom reverb algorithm and register it fo
 diataxis: tutorial
 ---
 
-This tutorial walks you through creating a custom reverb algorithm for the Amplitude engine. You will build a **Comb Reverb** — a single feedback comb filter per channel — and learn how to register it so the [`Reverb` pipeline node](../reference/pipeline-nodes.md#reverbnode) can use it.
+This tutorial walks you through creating a custom reverb algorithm for the Amplitude engine. You will build a **Comb Reverb** — a single feedback comb filter per ear — and learn how to register it so a pipeline node can use it, as the [built-in reverb nodes](../reference/pipeline-nodes.md#reverbnode) do.
 
 ## Architecture Overview
 
@@ -21,6 +21,7 @@ classDiagram
 
     class ReverbInstance {
         +Initialize(sampleRate)
+        +Configure(frames)
         +SetRoomParameters(roomSize, absorption)
         +Process(in, out, frames, sampleRate)
         +Reset()
@@ -29,7 +30,9 @@ classDiagram
     Reverb --> ReverbInstance : creates
 ```
 
-The [`Reverb` pipeline node](../reference/pipeline-nodes.md#reverbnode) creates one `ReverbInstance` per layer, and keeps it updated with the room the sound is currently in: whenever that room changes, the node derives a normalized `roomSize` and `absorption` from the room's volume, surface area, and wall materials, and passes them to `SetRoomParameters()`. Your algorithm decides what those two numbers mean for its own parameters.
+A reverb node creates one `ReverbInstance` per layer, and gives it the room of the sound at each audio block, with [`SetRoomParameters()`](#room-parameters). Your algorithm decides what these numbers mean for its own parameters.
+
+The reverb renders **only the reverberation**, in **stereo**. The node places it on the output, and the pipeline mixes it with the direct sound.
 
 ## Step 1: Define the Reverb Classes
 
@@ -42,6 +45,7 @@ Create a header file for your custom reverb:
 
 #include <SparkyStudios/Audio/Amplitude/Amplitude.h>
 
+#include <array>
 #include <vector>
 
 using namespace SparkyStudios::Audio::Amplitude;
@@ -58,12 +62,14 @@ public:
     void Process(const AudioBuffer& in, AudioBuffer& out, AmUInt64 frames, AmUInt32 sampleRate) override;
 
 private:
-    static constexpr AmReal32 kMaxDelayMs = 80.0f;
+    static constexpr AmReal32 kMaxDelaySeconds = 0.1f;
+    static constexpr AmReal32 kSpeedOfSound = 343.0f; // In meters per second
 
-    std::vector<std::vector<AmAudioSample>> _delay; // One ring buffer per channel.
+    std::array<std::vector<AmAudioSample>, 2> _delayLines; // One for each ear
+    std::array<AmUInt32, 2> _delays;                       // In samples, from the size of the room
     AmUInt32 _writePos;
-    AmUInt32 _delaySamples; // Current delay length, derived from room size.
-    AmReal32 _feedback;     // Derived from absorption.
+    AmUInt32 _sampleRate;
+    AmReal32 _feedback; // From the absorption of the walls
 };
 
 class CombReverb final : public Reverb
@@ -88,68 +94,80 @@ public:
 #include "CombReverb.h"
 
 #include <algorithm>
+#include <cmath>
 
 CombReverbInstance::CombReverbInstance(Reverb* parent)
     : ReverbInstance(parent)
+    , _delays()
     , _writePos(0)
-    , _delaySamples(0)
+    , _sampleRate(0)
     , _feedback(0.0f)
 {}
 
 void CombReverbInstance::Initialize(AmUInt32 sampleRate)
 {
-    // Size every channel's delay line for the longest room we'll ever report, so Process()
-    // never needs to allocate.
-    const auto maxDelaySamples = static_cast<AmUInt32>(static_cast<AmReal32>(sampleRate) * kMaxDelayMs / 1000.0f);
+    // Allocate for the longest delay, so nothing is allocated on the audio thread
+    const auto maxDelay = static_cast<AmUInt32>(static_cast<AmReal32>(sampleRate) * kMaxDelaySeconds);
+    for (auto& line : _delayLines)
+        line.assign(maxDelay + 1, 0.0f);
 
-    _delay.assign(kAmMaxLayoutChannelCount, std::vector<AmAudioSample>(maxDelaySamples, 0.0f));
-    _delaySamples = maxDelaySamples / 2; // A sensible default until SetRoomParameters() is called.
-    _feedback = 0.5f;
+    _sampleRate = sampleRate;
+    _writePos = 0;
+
+    SetRoomParameters(5.0f, 0.5f);
 }
 
 void CombReverbInstance::Reset()
 {
-    for (auto& channel : _delay)
-        std::fill(channel.begin(), channel.end(), 0.0f);
+    for (auto& line : _delayLines)
+        std::fill(line.begin(), line.end(), 0.0f);
 
     _writePos = 0;
 }
 
 void CombReverbInstance::SetRoomParameters(AmReal32 roomSize, AmReal32 absorption)
 {
-    const auto maxDelaySamples = static_cast<AmUInt32>(_delay.empty() ? 0 : _delay[0].size());
-    _delaySamples = static_cast<AmUInt32>(AM_CLAMP(roomSize, 0.0f, 1.0f) * static_cast<AmReal32>(maxDelaySamples));
+    const auto maxDelay = static_cast<AmReal32>(_delayLines[0].size() - 1);
 
-    // More absorption means the room swallows more energy per bounce, so less feeds back.
-    _feedback = 0.85f * (1.0f - AM_CLAMP(absorption, 0.0f, 1.0f));
+    // The time between two reflections
+    const AmReal32 delay = roomSize / kSpeedOfSound * static_cast<AmReal32>(_sampleRate);
+    _delays[0] = static_cast<AmUInt32>(AM_CLAMP(delay, 1.0f, maxDelay));
+
+    // A different delay for each ear makes the reverb wider
+    _delays[1] = static_cast<AmUInt32>(AM_CLAMP(delay * 1.07f, 1.0f, maxDelay));
+
+    // The walls absorb energy, which is the square of the amplitude
+    _feedback = 0.98f * std::sqrt(1.0f - AM_CLAMP(absorption, 0.0f, 1.0f));
 }
 
 void CombReverbInstance::Process(const AudioBuffer& in, AudioBuffer& out, AmUInt64 frames, AmUInt32 sampleRate)
 {
-    const AmUInt16 channels = in.GetChannelCount();
-    const auto bufferSize = static_cast<AmUInt32>(_delay[0].size());
-    const AmUInt32 delaySamples = AM_MAX(_delaySamples, 1u);
+    const AmUInt16 inputChannels = in.GetChannelCount();
+    const auto lineSize = static_cast<AmUInt32>(_delayLines[0].size());
 
     for (AmUInt64 i = 0; i < frames; ++i)
     {
-        const AmUInt32 readPos = (_writePos + bufferSize - delaySamples) % bufferSize;
+        AmAudioSample input = 0.0f;
+        for (AmUInt16 ch = 0; ch < inputChannels; ++ch)
+            input += in[ch][i];
+        input /= static_cast<AmReal32>(inputChannels);
 
-        for (AmUInt16 ch = 0; ch < channels; ++ch)
+        for (AmUInt16 ear = 0; ear < 2; ++ear)
         {
-            std::vector<AmAudioSample>& delayLine = _delay[ch];
-            const AmAudioSample wet = delayLine[readPos];
+            auto& line = _delayLines[ear];
+            const AmAudioSample wet = line[(_writePos + lineSize - _delays[ear]) % lineSize];
 
-            out[ch][i] = in[ch][i] + wet;
-            delayLine[_writePos] = in[ch][i] + wet * _feedback;
+            out[ear][i] = wet; // The pipeline adds the direct sound
+            line[_writePos] = input + wet * _feedback;
         }
 
-        _writePos = (_writePos + 1) % bufferSize;
+        _writePos = (_writePos + 1) % lineSize;
     }
 }
 ```
 
-!!! tip "One write position for every channel"
-    `_writePos` and `readPos` advance once per frame, shared by every channel: all channels are the same number of frames long and move through their delay lines in lockstep. Only the delay line *contents* differ per channel.
+!!! note
+    A single comb filter sounds metallic, and its delay jumps when the size of the room changes. Real reverbs combine several filters with different delays, and move them smoothly.
 
 ## Step 3: Register the Reverb
 
@@ -176,7 +194,7 @@ int main(int argc, char* argv[])
 
 ## Step 4: Drive It From a Pipeline Node
 
-The built-in `Reverb` pipeline node (and its `Freeverb`/`Dattorro`/`RoomReverb` siblings) is an internal class, not part of the public API, so it can't be reused directly with a different algorithm name. To make your reverb selectable from a pipeline asset, write a small [custom pipeline node](./custom-pipeline-node.md) that looks your algorithm up by name and drives it — the same `Reverb::Find()` / `ReverbInstance` calls the built-in node makes internally:
+The classes of the built-in reverb nodes are not part of the public API. To use your reverb in a pipeline asset, write a small [custom pipeline node](./custom-pipeline-node.md) which finds your algorithm by its name, and drives it:
 
 ```cpp
 // CombReverbNode.h
@@ -190,61 +208,106 @@ using namespace SparkyStudios::Audio::Amplitude;
 class CombReverbNodeInstance final : public ProcessorNodeInstance
 {
 public:
-    CombReverbNodeInstance()
-        : _reverb(Reverb::Find("Comb")->CreateInstance())
-        , _lastRoomId(0)
-    {}
+    void Initialize(AmObjectID id, const AmplimixLayer* layer, const PipelineInstance* pipeline, AmSize paramCount) override
+    {
+        ProcessorNodeInstance::Initialize(id, layer, pipeline, paramCount);
+
+        if (const auto reverb = Reverb::Find("Comb"); reverb != nullptr)
+        {
+            _reverb = reverb->CreateInstance();
+            _reverb->Initialize(layer->GetSampleRate());
+        }
+    }
 
     void Configure(AmUInt64 frameCount, AmUInt16 channelCount) override
     {
         ProcessorNodeInstance::Configure(frameCount, channelCount);
-        _reverb->Initialize(amEngine->GetMixer()->GetSampleRate());
+
+        _wet = AudioBuffer(frameCount, 2);
+
+        if (_reverb != nullptr)
+            _reverb->Configure(frameCount);
     }
 
-    void Reset() override { _reverb->Reset(); }
+    // The node renders on the speakers of the output, whatever the channels of the sound
+    AmUInt16 GetOutputChannelCount() const override { return GetPipelineOutputLayout().GetChannelCount(); }
 
-protected:
     const AudioBuffer* Process(const AudioBuffer* input) override
     {
-        if (input == nullptr)
+        if (_reverb == nullptr || input == nullptr)
             return nullptr;
 
-        UpdateRoomParameters();
+        const Room room = GetLayer()->GetRoom();
+        if (!room.Valid() || !UpdateRoomParameters(room))
+        {
+            // Don't play the end of this reverberation in the next room
+            if (_playing)
+                _reverb->Reset();
 
-        _output = *input;
-        _reverb->Process(*input, _output, input->GetFrameCount(), amEngine->GetMixer()->GetSampleRate());
+            _playing = false;
+            return nullptr;
+        }
+
+        _playing = true;
+
+        const AmUInt64 frames = input->GetFrameCount();
+        _wet.Clear();
+        _reverb->Process(*input, _wet, frames, GetLayer()->GetSampleRate());
+
+        // How much of the sound is heard in this room
+        const AmReal32 gain = GetLayer()->GetRoomGain();
+
+        const ChannelLayout& layout = GetPipelineOutputLayout();
+        const AmInt32 left = layout.FindSpeaker(eSpeaker_FrontLeft);
+        const AmInt32 right = layout.FindSpeaker(eSpeaker_FrontRight);
+
+        _output.Clear();
+        for (AmUInt64 i = 0; i < frames; ++i)
+        {
+            if (left >= 0 && right >= 0)
+            {
+                _output[left][i] = _wet[0][i] * gain;
+                _output[right][i] = _wet[1][i] * gain;
+            }
+            else
+            {
+                _output[0][i] = 0.5f * (_wet[0][i] + _wet[1][i]) * gain;
+            }
+        }
+
         return &_output;
     }
 
 private:
-    void UpdateRoomParameters()
+    bool UpdateRoomParameters(const Room& room)
     {
-        const Room room = GetLayer()->GetRoom();
-        if (!room.Valid() || room.GetId() == _lastRoomId)
-            return;
+        AmReal32 area = 0.0f;
+        AmReal32 absorbingArea = 0.0f;
 
-        _lastRoomId = room.GetId();
-
-        AmReal32 maxSurface = 0.0f;
-        for (AmUInt32 i = 0; i < kAmRoomSurfaceCount; ++i)
-            maxSurface = AM_MAX(maxSurface, room.GetSurfaceArea(static_cast<eRoomWall>(i)));
-
-        const AmReal32 roomSize = maxSurface > 0.0f ? room.GetVolume() / (maxSurface * std::sqrt(maxSurface)) : 0.0f;
-
-        AmReal32 absorption = 0.0f;
-        for (AmUInt32 i = 0; i < kAmRoomSurfaceCount; ++i)
+        for (AmSize i = 0; i < kAmRoomSurfaceCount; ++i)
         {
-            const RoomWallMaterial& material = room.GetWallMaterial(static_cast<eRoomWall>(i));
-            for (AmReal32 coefficient : material.m_absorptionCoefficients)
-                absorption += coefficient;
-        }
-        absorption /= static_cast<AmReal32>(kAmRoomSurfaceCount * 9);
+            const auto wall = static_cast<eRoomWall>(i);
 
-        _reverb->SetRoomParameters(roomSize, absorption);
+            // The material has one coefficient for each frequency band: use their average
+            AmReal32 absorption = 0.0f;
+            for (const AmReal32 coefficient : room.GetWallMaterial(wall).m_absorptionCoefficients)
+                absorption += coefficient / 9.0f;
+
+            area += room.GetSurfaceArea(wall);
+            absorbingArea += room.GetSurfaceArea(wall) * absorption;
+        }
+
+        // Walls which absorb everything don't reverberate
+        if (area <= 0.0f || absorbingArea >= area)
+            return false;
+
+        _reverb->SetRoomParameters(4.0f * room.GetVolume() / area, absorbingArea / area);
+        return true;
     }
 
     std::shared_ptr<ReverbInstance> _reverb;
-    AmRoomID _lastRoomId;
+    AudioBuffer _wet;
+    bool _playing = false;
 };
 
 class CombReverbNode final : public Node
@@ -258,6 +321,14 @@ public:
     {
         return ampoolshared(eMemoryPoolKind_Amplimix, CombReverbNodeInstance);
     }
+
+    bool CanConsume() const override { return true; }
+    bool CanProduce() const override { return true; }
+    AmSize GetMinInputCount() const override { return 1; }
+    AmSize GetMaxInputCount() const override { return 1; }
+
+    // The node chooses its own output channels
+    eNodeChannelPolicy GetChannelPolicy() const override { return eNodeChannelPolicy_Custom; }
 };
 ```
 
@@ -268,25 +339,37 @@ Reverb::Register(std::make_shared<CombReverb>());
 Node::Register(std::make_shared<CombReverbNode>());
 ```
 
+Then add it to your [pipeline](../project/pipeline.md), next to the direct sound, and mix them together. For example:
+
 ```json
-{ "id": 14, "name": "Comb", "consume": [1] }
+{
+  "id": 4,
+  "name": "comb_pipeline",
+  "nodes": [
+    { "id": 1, "name": "Input", "consume": [] },
+    { "id": 2, "name": "Attenuation", "consume": [1] },
+    { "id": 3, "name": "SpeakerPanning", "consume": [2] },
+    { "id": 4, "name": "Comb", "consume": [2] },
+    { "id": 5, "name": "Mixer", "consume": [3, 4] },
+    { "id": 6, "name": "Output", "consume": [5] }
+  ]
+}
 ```
 
-!!! note "This is a simplified room mapping"
-    Averaging every wall's absorption bands into one number, as `UpdateRoomParameters()` does above, is simpler than the weighted, frequency-aware mapping the built-in reverb nodes use — tune it to whatever your own algorithm actually responds well to.
+To hear it, play a sound with the `Entity` [scope](../project/sound-object.md#scope) in a [room](../integration/managing-game-objects.md#rooms) with a gain and walls.
 
 ## Room Parameters
 
-`SetRoomParameters(roomSize, absorption)` is called whenever the sound's room changes, including when it first gets one. Both values are normalized:
+`SetRoomParameters(roomSize, absorption)` is called at each audio block while the sound is in a room, so it must be fast. In the built-in nodes, as in the one above:
 
-- `roomSize` comes from the room's volume relative to its largest wall's surface area — bigger, more cube-like rooms report a larger value.
-- `absorption` is the average absorption coefficient across the room's walls, from their [wall materials](../integration/managing-game-objects.md#wall-materials).
+- `roomSize` is the mean distance between two reflections, in **meters**. It is computed from the volume and the surface of the room (`4 * volume / surface`).
+- `absorption` is the part of the energy the walls absorb, from `0` to `1`. It depends on the [wall materials](../integration/managing-game-objects.md#wall-materials), and on the size of each wall.
 
-Map these however suits your algorithm — the comb filter above uses `roomSize` for delay length and `absorption` for feedback (and so, decay time), which is a reasonable starting point but not the only valid mapping.
+The comb filter above uses `roomSize` for the delay between two reflections, and `absorption` for what remains after each of them. This gives the decay time expected from the room.
 
 ## Thread Safety
 
-Like pipeline nodes and resamplers, `Process()` runs on the audio thread. It must be lock-free, allocation-free, and deterministic. `Initialize()` runs on the game thread and may allocate — do all your sizing there, as `CombReverbInstance` does.
+Like pipeline nodes and resamplers, `Process()` runs on the audio thread. It must be lock-free, allocation-free, and deterministic. `Initialize()` and `Configure()` run on the game thread and may allocate — do all your sizing there, as `CombReverbInstance` does.
 
 ## Next Steps
 
